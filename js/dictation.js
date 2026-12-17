@@ -52,6 +52,10 @@ function tidy(text) {
 
 let active = null; // { rec, stop }
 
+// Safety limits so dictation can never run away.
+const SILENCE_STOP_MS = 60000; // stop after a minute without hearing anything
+const MAX_RESTARTS = 200;      // roughly an hour of continuous dictation
+
 // Wraps a textarea with a mic button. Returns the wrapper element.
 export function withDictation(textarea) {
   const wrap = document.createElement('div');
@@ -93,13 +97,21 @@ async function start(textarea, btn, status) {
 
   // Text is inserted at the cursor; interim (still-being-heard) words are shown
   // live and replaced as they're finalised.
-  let before = textarea.value.slice(0, textarea.selectionStart ?? textarea.value.length);
-  let after = textarea.value.slice(textarea.selectionEnd ?? textarea.value.length);
+  const before = textarea.value.slice(0, textarea.selectionStart ?? textarea.value.length);
+  const after = textarea.value.slice(textarea.selectionEnd ?? textarea.value.length);
   let finalText = '';
   let stopped = false;
+  let fatal = false;
+  let sessionStart = 0;
+  let quickEnds = 0;      // sessions that ended almost as soon as they began
+  let restarts = 0;
+  let lastHeard = Date.now();
+  let restartTimer = null;
+  let pendingInterim = null;
 
   const joiner = () => (before && !/\s$/.test(before) ? ' ' : '');
   const write = interim => {
+    if (!textarea.isConnected) { stop(); return; }
     const spoken = tidy((finalText + ' ' + interim).trim());
     const insert = spoken ? joiner() + spoken : '';
     textarea.value = before + insert + after;
@@ -107,36 +119,82 @@ async function start(textarea, btn, status) {
     textarea.setSelectionRange(caret, caret);
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
   };
+  // At most one screen update per frame, however fast results arrive.
+  const scheduleWrite = interim => {
+    const first = pendingInterim === null;
+    pendingInterim = interim;
+    if (first) requestAnimationFrame(() => { const i = pendingInterim; pendingInterim = null; write(i); });
+  };
 
+  rec.onstart = () => { sessionStart = Date.now(); };
   rec.onresult = e => {
+    lastHeard = Date.now();
+    quickEnds = 0;
     let interim = '';
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const r = e.results[i];
       if (r.isFinal) finalText += ' ' + r[0].transcript.trim();
       else interim += r[0].transcript;
     }
-    write(interim);
+    scheduleWrite(interim);
   };
+
+  // Errors that will just happen again if we retry: stop for good.
+  const FATAL = ['not-allowed', 'service-not-allowed', 'audio-capture', 'network', 'language-not-supported', 'bad-grammar', 'phrases-not-supported'];
   rec.onerror = e => {
-    const msg = { 'not-allowed': 'Microphone blocked. Allow it in the address bar.', 'no-speech': 'Didn\'t hear anything.', network: 'Online speech service unreachable (are you offline?). Try Win + H.', 'language-not-supported': 'Language not supported.' }[e.error] || `Dictation error: ${e.error}`;
-    status.textContent = msg;
+    if (FATAL.includes(e.error)) { fatal = true; stopped = true; }
+    if (e.error === 'aborted' || e.error === 'no-speech') return;
+    status.textContent = {
+      'not-allowed': 'Microphone blocked. Allow it from the padlock in the address bar.',
+      'service-not-allowed': 'This browser won\'t allow dictation here. Try Win + H.',
+      'audio-capture': 'No microphone found, or it\'s in use by another app.',
+      network: 'Speech service unreachable (are you offline?). Try Win + H.',
+      'language-not-supported': 'Language not supported.'
+    }[e.error] || `Dictation stopped: ${e.error}`;
   };
-  rec.onend = () => {
-    // Browsers end recognition after a pause; keep going until the user stops.
-    if (!stopped) { try { rec.start(); return; } catch { /* fall through */ } }
+
+  const finish = () => {
+    clearTimeout(restartTimer);
+    window.removeEventListener('pagehide', stop);
+    document.removeEventListener('visibilitychange', onHidden);
     btn.classList.remove('listening');
     btn.setAttribute('aria-label', 'Start dictation');
-    if (!status.textContent.startsWith('Dictation error') && !status.textContent.includes('blocked')) status.textContent = '';
+    if (!fatal) status.textContent = '';
     if (active && active.rec === rec) active = null;
   };
 
-  const stop = () => { stopped = true; rec.stop(); };
+  rec.onend = () => {
+    if (stopped || !textarea.isConnected) return finish();
+    // Browsers end recognition after a pause; carry on, but never in a tight
+    // loop: wait before restarting, and give up if it keeps ending at once,
+    // after a long silence, or after many restarts.
+    if (Date.now() - sessionStart < 1500) quickEnds++;
+    if (quickEnds >= 3) { status.textContent = 'Dictation keeps stopping, so it has been turned off. Try Win + H.'; fatal = true; return finish(); }
+    if (Date.now() - lastHeard > SILENCE_STOP_MS) return finish();
+    if (++restarts > MAX_RESTARTS) return finish();
+    restartTimer = setTimeout(() => {
+      if (stopped) return finish();
+      try { rec.start(); } catch { finish(); }
+    }, 400 + quickEnds * 800);
+  };
+
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    clearTimeout(restartTimer);
+    try { rec.abort(); } catch { /* already stopped */ }
+    finish();
+  };
+  const onHidden = () => { if (document.visibilityState === 'hidden') stop(); };
+  window.addEventListener('pagehide', stop);
+  document.addEventListener('visibilitychange', onHidden);
+
   active = { rec, stop, textarea };
   btn.classList.add('listening');
   btn.setAttribute('aria-label', 'Stop dictation');
   status.textContent = local ? 'Listening (on this device)… click 🎤 to stop' : 'Listening… click 🎤 to stop';
   textarea.focus();
-  try { rec.start(); } catch (err) { status.textContent = 'Could not start: ' + err.message; active = null; btn.classList.remove('listening'); }
+  try { rec.start(); } catch (err) { fatal = true; status.textContent = 'Could not start: ' + err.message; stopped = true; finish(); }
 }
 
 export function stopDictation() { if (active) active.stop(); }
