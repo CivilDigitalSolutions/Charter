@@ -2,6 +2,9 @@
 
 The version shown in the bottom-left corner of Charter matches an entry here.
 
+## 1.3.1 (17 Dec 2026)
+- The top bar (New file, Open file, Save, Save as) and the project list stay fixed; only the main area scrolls.
+
 ## 1.3.0 (17 Dec 2026)
 - Version number shown in the bottom-left corner, with a **Reload** prompt when a new version has downloaded.
 - Offline updates always fetch fresh files (older copies could keep running stale code).

@@ -19,7 +19,11 @@
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; }
+/* The page is exactly the window's height and never scrolls itself: the top
+   bar stays put, and the sidebar and main area each scroll on their own. */
+html, body { height: 100%; }
+body { margin: 0; height: 100vh; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
+.topbar, .banner { flex: none; }
 h1, h2, h3 { margin: 0 0 .5rem; line-height: 1.25; }
 h1 { font-size: 1.5rem; }
 h2 { font-size: 1.15rem; }
@@ -91,8 +95,8 @@ label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: .
 }
 
 /* Layout */
-.layout { flex: 1; display: grid; grid-template-columns: 260px 1fr; min-height: 0; }
-.sidebar { background: var(--panel); border-right: 1px solid var(--line); padding: .75rem; display: flex; flex-direction: column; gap: .5rem; overflow-y: auto; }
+.layout { flex: 1; display: grid; grid-template-columns: 260px 1fr; grid-template-rows: minmax(0, 1fr); min-height: 0; }
+.sidebar { background: var(--panel); border-right: 1px solid var(--line); padding: .75rem; display: flex; flex-direction: column; gap: .5rem; overflow-y: auto; min-height: 0; }
 .sidebar-head { display: flex; justify-content: space-between; align-items: center; margin-top: .5rem; font-weight: 700; color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; }
 .nav-item { width: 100%; justify-content: flex-start; border: none; background: none; font-weight: 600; }
 .nav-item.active { background: #e8efff; color: var(--accent); }
@@ -103,7 +107,7 @@ label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: .
 .project-list .pl-name { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .project-list .pl-meta { display: block; font-size: .78rem; color: var(--muted); }
 
-main { padding: 1.25rem 1.5rem 3rem; overflow-y: auto; outline: none; }
+main { padding: 1.25rem 1.5rem 3rem; overflow-y: auto; outline: none; min-height: 0; min-width: 0; }
 
 /* Cards and grids */
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; margin-bottom: 1rem; }
@@ -195,6 +199,7 @@ dialog form { padding: 1.25rem; display: flex; flex-direction: column; gap: .9re
 .report section { margin-bottom: 1rem; break-inside: avoid; }
 
 @media print {
+  html, body { height: auto !important; overflow: visible !important; }
   .topbar, .sidebar, .banner, .no-print, .tabs { display: none !important; }
   .layout { display: block; }
   main { padding: 0; overflow: visible; }
@@ -203,8 +208,8 @@ dialog form { padding: 1.25rem; display: flex; flex-direction: column; gap: .9re
 }
 
 @media (max-width: 860px) {
-  .layout { grid-template-columns: 1fr; }
-  .sidebar { border-right: none; border-bottom: 1px solid var(--line); max-height: 40vh; }
+  .layout { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+  .sidebar { border-right: none; border-bottom: 1px solid var(--line); max-height: 35vh; }
   .grid.cols-2, .grid.cols-3, .grid.cols-4 { grid-template-columns: 1fr; }
   .span-2 { grid-column: auto; }
   .gantt-row, .gantt-scale { grid-template-columns: 110px 1fr; }

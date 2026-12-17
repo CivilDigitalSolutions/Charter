@@ -357,8 +357,13 @@ function route() {
 }
 const findProject = id => state.ws.projects.find(p => p.id === id);
 
+let lastPage = '';
 function render() {
   stopDictation();
+  // The main area scrolls on its own now, so go back to the top when you
+  // open a different page or tab (but not when the same page redraws).
+  const page = location.hash || '#/';
+  if (page !== lastPage) { main.scrollTop = 0; lastPage = page; }
   renderStatus();
   renderSidebar();
   const r = route();
