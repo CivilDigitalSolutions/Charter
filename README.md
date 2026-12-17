@@ -35,7 +35,7 @@ Each entry in the Documents register can hold:
 - **An attached copy:** the file is stored inside the project file. It's portable, but it makes the file bigger.
   You get a warning above 5 MB, and 25 MB is the limit.
 
-**Viewing attachments:** PDFs, images and text files open in a viewer inside Charter, so nothing is downloaded. Word, Excel and other files can't be displayed by a browser, so they have **Save copy…**, which saves the original file, with its real name, to a folder you choose.
+**Viewing attachments:** PDFs, images, text files, **Word** documents and **Excel** workbooks (also CSV and OpenDocument spreadsheets) open in a viewer inside Charter, so nothing is downloaded. Word and Excel previews come from libraries bundled in [vendor/](vendor/README.md). They work offline, show a simplified layout, and run in a locked-down frame so nothing in a file can run code. Other files (PowerPoint, emails and so on) have **Save copy…**, which saves the original file, with its real name, to a folder you choose.
 
 ## Dictation
 Every multi-line text box has a 🎤 button. Click it, or press **Ctrl+D** while you're in the box, then speak. Click it or press Ctrl+D again to stop. (While Charter is open, Ctrl+D starts dictation instead of bookmarking the page.) You can say

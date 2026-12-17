@@ -2,6 +2,9 @@
 
 The version shown in the bottom-left corner of Charter matches an entry here.
 
+## 1.7.0 (17 Dec 2026)
+- **Word and Excel previews** in the document viewer: Word files show as pages; Excel, CSV and OpenDocument spreadsheets show as tables with a tab per sheet (first 2,000 rows and 100 columns). Previews are drawn by bundled libraries in a locked-down frame, so they work offline and nothing in a file can run code.
+
 ## 1.6.0 (17 Dec 2026)
 - Attached documents: **View** shows PDFs, images and text files inside Charter (no new tab, nothing downloaded). **Save copy…** saves the original file, with its real name, to a folder you choose.
 - Fixed Open also triggering a download, and downloads being cut off part-way, which left `.crdownload` files.

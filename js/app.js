@@ -1,6 +1,7 @@
 import { kvGet, kvSet, kvDel } from './db.js';
 import { withDictation, stopDictation, initDictationShortcut } from './dictation.js';
 import { initInstallPrompt } from './install.js';
+import { officeKind, makeFrame, renderWord, readSheets, showSheet } from './office-preview.js';
 import {
   supportsDirectSave, pickNewFile, pickOpenFile, readHandle, lastModifiedOf, writeHandle,
   hasPermission, downloadText, fallbackOpen, readAsDataURL, dataURLToBlob
@@ -829,7 +830,8 @@ async function copyText(text) {
 // can display (PDF, images, plain text) inside Charter: no new tab, nothing
 // downloaded. "Save copy…" writes the original file, with its real name, to a
 // folder you choose. Office files (Word, Excel…) can't be shown in a browser,
-// so for those it's Save copy, or link to the SharePoint/OneDrive copy instead.
+// Word and Excel files are drawn by bundled libraries (see office-preview.js);
+// anything else (PowerPoint, email…) has Save copy, or link to the SharePoint copy.
 
 const EXT_TYPES = {
   pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
@@ -837,8 +839,11 @@ const EXT_TYPES = {
   md: 'text/plain', log: 'text/plain', json: 'text/plain'
 };
 
-// Which in-app viewer suits this file, if any: 'pdf', 'image', 'text' or null.
+// Which in-app viewer suits this file, if any: 'pdf', 'image', 'text',
+// 'word', 'sheet' or null.
 function viewerKind(att) {
+  const office = officeKind(att.name);
+  if (office) return office;
   const ext = (att.name.split('.').pop() || '').toLowerCase();
   const type = (att.type || EXT_TYPES[ext] || '').toLowerCase();
   if (type === 'application/pdf') return 'pdf';
@@ -875,13 +880,43 @@ function viewAttachment(att) {
   if (!kind) return saveAttachmentCopy(att);
   const dlg = $('#viewer');
   const body = $('#viewerBody');
+  const tabs = $('#viewerTabs');
   clearViewer();
+  tabs.replaceChildren();
+  tabs.hidden = true;
   $('#viewerTitle').textContent = att.name;
   const blob = attachmentBytes(att);
+  const failed = err => body.replaceChildren(h('div', { class: 'viewer-msg' },
+    h('p', {}, `Charter couldn't preview this file (${err.message || err}).`),
+    h('p', {}, 'It may be password-protected, damaged, or an older format. Use Save copy… to open it in Word or Excel.')));
+
   if (kind === 'text') {
     const pre = h('pre', { class: 'viewer-text' });
     blob.text().then(t => { pre.textContent = t; });
     body.replaceChildren(pre);
+  } else if (kind === 'word' || kind === 'sheet') {
+    const { frame, ready } = makeFrame(att.name);
+    const loading = h('div', { class: 'viewer-msg' }, 'Preparing preview…');
+    body.replaceChildren(loading, frame);
+    frame.hidden = true;
+    ready.then(async doc => {
+      if (kind === 'word') {
+        await renderWord(blob, doc);
+      } else {
+        const sheets = await readSheets(blob);
+        const pick = i => {
+          showSheet(doc, sheets[i]);
+          [...tabs.children].forEach((b, j) => b.classList.toggle('active', i === j));
+        };
+        if (sheets.length > 1) {
+          tabs.replaceChildren(...sheets.map((s, i) => h('button', { type: 'button', onclick: () => pick(i) }, s.name)));
+          tabs.hidden = false;
+        }
+        pick(0);
+      }
+      loading.remove();
+      frame.hidden = false;
+    }).catch(failed);
   } else {
     // The blob's type is set here from the viewer kind, never from the file, so
     // a disguised file can't be run as a web page.
