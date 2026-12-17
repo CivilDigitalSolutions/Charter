@@ -70,4 +70,6 @@ Then open http://localhost:8000. Opening `index.html` directly from disk doesn't
 
 When you change any app file, raise the version number in `js/version.js` and add a line to [CHANGELOG.md](CHANGELOG.md). The number appears in the bottom-left corner of the app, and changing it is what makes browsers download the new files. When an update arrives in the background, the corner shows **New version ready** with a **Reload** button.
 
+Design notes for future features live in [docs/](docs/), for example [multi-person editing](docs/design-team-sharing.md).
+
 Your project file is **never** in the repository. It stays on your own computer or OneDrive.
