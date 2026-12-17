@@ -1,14 +1,17 @@
 // Offline support: caches the app's own files so it opens with no connection.
-// Bump VERSION whenever you change any app file so browsers pick up the update.
-const VERSION = 'charter-v4';
+// The version comes from js/version.js; change it there with every update.
+importScripts('js/version.js');
+const VERSION = 'charter-' + self.CHARTER_VERSION;
 const FILES = [
-  './', 'index.html', 'css/app.css', 'js/app.js', 'js/db.js', 'js/fileio.js',
+  './', 'index.html', 'css/app.css', 'js/version.js', 'js/app.js', 'js/db.js', 'js/fileio.js',
   'js/model.js', 'js/dictation.js', 'js/install.js', 'manifest.webmanifest', 'icon.svg',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION)
+    // cache: 'reload' skips the browser's HTTP cache, so a new version never stores old files.
+    .then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {

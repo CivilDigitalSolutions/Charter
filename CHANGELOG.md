@@ -1,0 +1,20 @@
+# Changelog
+
+The version shown in the bottom-left corner of Charter matches an entry here.
+
+## 1.3.0 (17 Dec 2026)
+- Version number shown in the bottom-left corner, with a **Reload** prompt when a new version has downloaded.
+- Offline updates always fetch fresh files (older copies could keep running stale code).
+- Ctrl+D is caught before Edge can open "add to favourites".
+
+## 1.2.0 (17 Dec 2026)
+- **Ctrl+D** starts and stops dictation.
+
+## 1.1.1 (17 Dec 2026)
+- Fixed dictation getting stuck in a restart loop that could freeze the browser.
+
+## 1.1.0 (17 Dec 2026)
+- Pop-up offering to install Charter as an app, plus PNG app icons.
+
+## 1.0.0 (17 Dec 2026)
+- First draft: projects, PRINCE2 registers, project file in OneDrive/SharePoint, attachments, dictation, offline support.

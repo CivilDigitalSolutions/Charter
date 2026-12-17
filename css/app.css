@@ -221,7 +221,7 @@ dialog form { padding: 1.25rem; display: flex; flex-direction: column; gap: .9re
 
 /* Install pop-up */
 .install-pop {
-  position: fixed; left: 1rem; bottom: 1rem; z-index: 90;
+  position: fixed; left: 1rem; bottom: 2.2rem; z-index: 90;
   width: min(380px, calc(100vw - 2rem));
   display: flex; gap: .8rem; align-items: flex-start;
   background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
@@ -237,3 +237,14 @@ dialog form { padding: 1.25rem; display: flex; flex-direction: column; gap: .9re
 .install-x { position: absolute; top: .35rem; right: .4rem; border: none; background: none; font-size: 1.3rem; line-height: 1; color: var(--muted); padding: .1rem .35rem; }
 @media print { .install-pop { display: none; } }
 @media (prefers-reduced-motion: reduce) { .install-pop { transition: none; } }
+
+/* Version label, bottom-left corner */
+.app-version {
+  position: fixed; left: .6rem; bottom: .35rem; z-index: 80;
+  font-size: .72rem; color: var(--muted); background: rgba(255,255,255,.85);
+  padding: .1rem .4rem; border-radius: 4px; display: flex; gap: .3rem; align-items: center;
+}
+.app-version.update { color: var(--accent); font-weight: 600; background: #e8efff; }
+.app-version button.small { font-size: .72rem; padding: 0 .4rem; }
+.sidebar { padding-bottom: 2rem; }
+@media print { .app-version { display: none; } }

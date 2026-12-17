@@ -204,9 +204,13 @@ export function stopDictation() { if (active) active.stop(); }
 // (This replaces the browser's own Ctrl+D "bookmark this page" while Charter
 // is open.) `hint` is called with a message when there's nowhere to dictate.
 export function initDictationShortcut(hint) {
-  document.addEventListener('keydown', e => {
-    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'd' || e.repeat) return;
+  // Listen on window in the capture phase so Charter sees Ctrl+D before
+  // anything else on the page and can stop Edge's "add to favourites".
+  window.addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || (e.key || '').toLowerCase() !== 'd') return;
     e.preventDefault();
+    e.stopPropagation();
+    if (e.repeat) return;
     if (!dictationSupported) { hint('Dictation isn\'t available in this browser. Try Win + H.'); return; }
     if (active) { active.stop(); return; }
     const focused = document.activeElement;
@@ -218,5 +222,5 @@ export function initDictationShortcut(hint) {
     const btn = wrap && wrap.querySelector('.dictate-btn');
     if (btn) btn.click();
     else hint('Click in a notes or description box first, then press Ctrl+D to dictate.');
-  });
+  }, { capture: true });
 }

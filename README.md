@@ -68,6 +68,6 @@ Then open http://localhost:8000. Opening `index.html` directly from disk doesn't
 2. In the repository, go to **Settings → Pages**. Under **Build and deployment**, set **Source: Deploy from a branch**, then **Branch: `main` / (root)**.
 3. The app is published at `https://<your-username>.github.io/<repo-name>/`. After the first visit it works offline, and in Edge or Chrome you can install it as an app.
 
-When you change any app file, bump `VERSION` in `sw.js` so browsers pick up the new version.
+When you change any app file, raise the version number in `js/version.js` and add a line to [CHANGELOG.md](CHANGELOG.md). The number appears in the bottom-left corner of the app, and changing it is what makes browsers download the new files. When an update arrives in the background, the corner shows **New version ready** with a **Reload** button.
 
 Your project file is **never** in the repository. It stays on your own computer or OneDrive.

@@ -888,7 +888,20 @@ function renderReport(p) {
 // Start-up
 // ---------------------------------------------------------------------------
 
+// Bottom-left corner: which version of Charter this is.
+function renderVersion(updateReady = false) {
+  const el = $('#appVersion');
+  const v = self.CHARTER_VERSION || '?';
+  const released = self.CHARTER_RELEASED ? ` · ${fmtDate(self.CHARTER_RELEASED)}` : '';
+  el.replaceChildren(h('span', { title: `Charter version ${v}, released ${fmtDate(self.CHARTER_RELEASED) || 'unknown'}` }, `Charter v${v}${released}`));
+  if (updateReady) {
+    el.classList.add('update');
+    el.append(' · New version ready ', h('button', { type: 'button', class: 'small', onclick: () => location.reload() }, 'Reload'));
+  }
+}
+
 async function init() {
+  renderVersion();
   initInstallPrompt();
   initDictationShortcut(msg => toast(msg, 4500));
   $('#btnNewFile').addEventListener('click', newFile);
@@ -927,7 +940,11 @@ async function init() {
   render();
 
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-    navigator.serviceWorker.register('sw.js').catch(err => console.warn('Offline cache not available:', err));
+    // updateViaCache 'none': always check GitHub for a new version, never the HTTP cache.
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(err => console.warn('Offline cache not available:', err));
+    // A new version has installed in the background: offer a reload to switch to it.
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) renderVersion(true); });
   }
 }
 
