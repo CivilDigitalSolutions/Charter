@@ -565,6 +565,67 @@ function bound(p, path, { type = 'text', options, label, hint, cls, onAfter, pla
   return h('div', { class: cls || '' }, h('label', { for: id }, label), control, hint ? h('p', { class: 'hint' }, hint) : '');
 }
 
+// ---- Microsoft Teams --------------------------------------------------------
+// Teams links can open a chat with someone, but only by email address; there
+// is no link that searches by name. So: use the email if we can find one (typed
+// in the field, or from a stakeholder with that name), otherwise open Teams and
+// copy the name for you to paste into Teams' search (Ctrl+E).
+
+const EMAIL_RE = /[^\s<>()"',;]+@[^\s<>()"',;]+\.[a-z]{2,}/i;
+
+function findEmailFor(text) {
+  const t = (text || '').trim();
+  if (!t) return '';
+  const direct = t.match(EMAIL_RE);
+  if (direct) return direct[0];
+  const name = t.toLowerCase();
+  for (const proj of state.ws.projects) {
+    for (const s of proj.stakeholders) {
+      if ((s.name || '').trim().toLowerCase() === name && EMAIL_RE.test(s.email || '')) return s.email.match(EMAIL_RE)[0];
+    }
+  }
+  return '';
+}
+
+function openTeamsFor(text) {
+  const t = (text || '').trim();
+  if (!t) { toast('Type a name or email in the Lead box first.'); return; }
+  const email = findEmailFor(t);
+  if (email) {
+    // Microsoft's chat link: opens the Teams app (or Teams on the web) at a chat with this person.
+    window.open('https://teams.microsoft.com/l/chat/0/0?users=' + encodeURIComponent(email), '_blank', 'noopener');
+    return;
+  }
+  const name = t.replace(EMAIL_RE, '').trim() || t;
+  const launch = () => { const a = h('a', { href: 'msteams:' }); document.body.append(a); a.click(); a.remove(); };
+  navigator.clipboard.writeText(name)
+    .then(() => toast(`"${name}" copied. In Teams press Ctrl+E, then Ctrl+V to search.`, 7000))
+    .catch(() => toast(`In Teams press Ctrl+E and search for "${name}".`, 7000))
+    .finally(launch);
+}
+
+function leadField(p) {
+  const field = bound(p, 'lead', { label: 'Lead (who is running the work)' });
+  const input = field.querySelector('input');
+  const hint = h('p', { class: 'hint' });
+  const btn = h('button', { type: 'button', class: 'teams-btn', title: 'Open Microsoft Teams for this person', onclick: () => openTeamsFor(input.value) }, 'Teams');
+  const refresh = () => {
+    const v = input.value.trim();
+    const email = findEmailFor(v);
+    btn.disabled = !v;
+    hint.textContent = !v ? ''
+      : email ? `Teams opens a chat with ${email}.`
+      : 'No email found, so Teams opens and the name is copied for its search. Add an email (here, or on Team & stakeholders) to open a chat directly.';
+  };
+  input.addEventListener('input', refresh);
+  refresh();
+  const row = h('div', { class: 'input-with-button' });
+  input.replaceWith(row);
+  row.append(input, btn);
+  field.append(hint);
+  return field;
+}
+
 function overviewTab(p) {
   const calc = h('div', { class: 'card', id: 'calcPanel' });
   const fillCalc = () => {
@@ -601,7 +662,7 @@ function overviewTab(p) {
         bound(p, 'status', { type: 'select', options: STATUSES, label: 'Status', onAfter: onStatus }),
         bound(p, 'rag', { type: 'select', options: RAG, label: 'Overall RAG status' }),
         bound(p, 'priority', { type: 'select', options: PRIORITIES, label: 'Priority' }),
-        bound(p, 'lead', { label: 'Lead (who is running the work)' }),
+        leadField(p),
         bound(p, 'priorityRationale', { type: 'textarea', label: 'Why this priority?', cls: 'span-all', hint: 'The rationale: urgency, risk of not doing it, strategic fit, legal or regulatory drivers.' }),
         bound(p, 'description', { type: 'textarea', label: 'Description', cls: 'span-all', hint: 'What the project will deliver and its scope (the project brief / mandate).' }))),
     h('div', { class: 'card' }, h('h2', {}, 'Timeframe'),

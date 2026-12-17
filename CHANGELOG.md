@@ -2,6 +2,9 @@
 
 The version shown in the bottom-left corner of Charter matches an entry here.
 
+## 1.4.0 (17 Dec 2026)
+- **Teams** button beside the Lead field: opens a Teams chat with the lead (by email, typed in or found on Team & stakeholders), or opens Teams with their name copied for search.
+
 ## 1.3.1 (17 Dec 2026)
 - The top bar (New file, Open file, Save, Save as) and the project list stay fixed; only the main area scrolls.
 
