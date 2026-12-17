@@ -2,6 +2,9 @@
 
 The version shown in the bottom-left corner of Charter matches an entry here.
 
+## 1.5.0 (17 Dec 2026)
+- The Teams button is now two: **Chat** opens a Teams chat and **Call** starts a Teams voice call with the lead.
+
 ## 1.4.0 (17 Dec 2026)
 - **Teams** button beside the Lead field: opens a Teams chat with the lead (by email, typed in or found on Team & stakeholders), or opens Teams with their name copied for search.
 

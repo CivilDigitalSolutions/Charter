@@ -587,20 +587,30 @@ function findEmailFor(text) {
   return '';
 }
 
-function openTeamsFor(text) {
+// mode is 'chat' or 'call'. Both are Microsoft's documented Teams deep links;
+// they open the Teams app (or Teams on the web) and need an email address.
+const TEAMS_LINKS = {
+  chat: email => 'https://teams.microsoft.com/l/chat/0/0?users=' + encodeURIComponent(email),
+  call: email => 'https://teams.microsoft.com/l/call/0/0?users=' + encodeURIComponent(email)
+};
+
+function openTeamsFor(text, mode = 'chat') {
   const t = (text || '').trim();
   if (!t) { toast('Type a name or email in the Lead box first.'); return; }
   const email = findEmailFor(t);
   if (email) {
-    // Microsoft's chat link: opens the Teams app (or Teams on the web) at a chat with this person.
-    window.open('https://teams.microsoft.com/l/chat/0/0?users=' + encodeURIComponent(email), '_blank', 'noopener');
+    window.open(TEAMS_LINKS[mode](email), '_blank', 'noopener');
+    if (mode === 'call') toast(`Starting a Teams call with ${email}. Teams may ask you to confirm.`, 5000);
     return;
   }
+  // No email: Teams can't be pointed at a person by name, so open Teams and
+  // copy the name for its search box.
   const name = t.replace(EMAIL_RE, '').trim() || t;
+  const what = mode === 'call' ? 'then press Call on their profile' : 'then open the chat';
   const launch = () => { const a = h('a', { href: 'msteams:' }); document.body.append(a); a.click(); a.remove(); };
   navigator.clipboard.writeText(name)
-    .then(() => toast(`"${name}" copied. In Teams press Ctrl+E, then Ctrl+V to search.`, 7000))
-    .catch(() => toast(`In Teams press Ctrl+E and search for "${name}".`, 7000))
+    .then(() => toast(`"${name}" copied. In Teams press Ctrl+E, then Ctrl+V to find them, ${what}.`, 8000))
+    .catch(() => toast(`In Teams press Ctrl+E and search for "${name}", ${what}.`, 8000))
     .finally(launch);
 }
 
@@ -608,20 +618,21 @@ function leadField(p) {
   const field = bound(p, 'lead', { label: 'Lead (who is running the work)' });
   const input = field.querySelector('input');
   const hint = h('p', { class: 'hint' });
-  const btn = h('button', { type: 'button', class: 'teams-btn', title: 'Open Microsoft Teams for this person', onclick: () => openTeamsFor(input.value) }, 'Teams');
+  const chat = h('button', { type: 'button', class: 'teams-btn', title: 'Open a Teams chat with this person', onclick: () => openTeamsFor(input.value, 'chat') }, '💬 Chat');
+  const call = h('button', { type: 'button', class: 'teams-btn', title: 'Start a Teams voice call with this person', onclick: () => openTeamsFor(input.value, 'call') }, '📞 Call');
   const refresh = () => {
     const v = input.value.trim();
     const email = findEmailFor(v);
-    btn.disabled = !v;
+    chat.disabled = call.disabled = !v;
     hint.textContent = !v ? ''
-      : email ? `Teams opens a chat with ${email}.`
-      : 'No email found, so Teams opens and the name is copied for its search. Add an email (here, or on Team & stakeholders) to open a chat directly.';
+      : email ? `Chat and Call use ${email} in Teams.`
+      : 'No email found, so Teams opens with the name copied for its search. Add an email (here, or on Team & stakeholders) to chat or call directly.';
   };
   input.addEventListener('input', refresh);
   refresh();
   const row = h('div', { class: 'input-with-button' });
   input.replaceWith(row);
-  row.append(input, btn);
+  row.append(input, chat, call);
   field.append(hint);
   return field;
 }
