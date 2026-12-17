@@ -1,9 +1,10 @@
 // Offline support: caches the app's own files so it opens with no connection.
 // Bump VERSION whenever you change any app file so browsers pick up the update.
-const VERSION = 'charter-v1';
+const VERSION = 'charter-v2';
 const FILES = [
   './', 'index.html', 'css/app.css', 'js/app.js', 'js/db.js', 'js/fileio.js',
-  'js/model.js', 'js/dictation.js', 'manifest.webmanifest', 'icon.svg'
+  'js/model.js', 'js/dictation.js', 'js/install.js', 'manifest.webmanifest', 'icon.svg',
+  'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'
 ];
 
 self.addEventListener('install', e => {
