@@ -2,6 +2,10 @@
 
 The version shown in the bottom-left corner of Charter matches an entry here.
 
+## 1.6.0 (17 Dec 2026)
+- Attached documents: **View** shows PDFs, images and text files inside Charter (no new tab, nothing downloaded). **Save copy…** saves the original file, with its real name, to a folder you choose.
+- Fixed Open also triggering a download, and downloads being cut off part-way, which left `.crdownload` files.
+
 ## 1.5.0 (17 Dec 2026)
 - The Teams button is now two: **Chat** opens a Teams chat and **Call** starts a Teams voice call with the lead.
 

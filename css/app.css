@@ -259,3 +259,13 @@ dialog form { padding: 1.25rem; display: flex; flex-direction: column; gap: .9re
 .input-with-button input { flex: 1; min-width: 0; }
 .teams-btn { flex: none; background: #4b53bc; border-color: #4b53bc; color: #fff; font-weight: 600; }
 .teams-btn:hover { background: #3d449a; }
+
+/* In-app document viewer */
+dialog.viewer { width: min(1100px, 96vw); height: 92vh; padding: 0; }
+dialog.viewer[open] { display: flex; flex-direction: column; }
+.viewer-head { display: flex; align-items: center; gap: .5rem; padding: .6rem .9rem; border-bottom: 1px solid var(--line); }
+.viewer-head h2 { margin: 0; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viewer-body { flex: 1; min-height: 0; overflow: auto; background: #eef1f5; display: flex; align-items: flex-start; justify-content: center; }
+.viewer-frame { width: 100%; height: 100%; border: 0; background: #fff; }
+.viewer-img { max-width: 100%; height: auto; margin: 1rem; box-shadow: 0 2px 10px rgba(0,0,0,.15); background: #fff; }
+.viewer-text { width: 100%; margin: 0; padding: 1rem 1.25rem; background: #fff; white-space: pre-wrap; word-break: break-word; font: .88rem/1.5 Consolas, "Cascadia Mono", monospace; }

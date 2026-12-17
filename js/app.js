@@ -824,26 +824,100 @@ async function copyText(text) {
   catch { prompt('Copy this path:', text); }
 }
 
+// ---- Attachments ------------------------------------------------------------
+// Attached files live inside the project file. "View" shows the ones a browser
+// can display (PDF, images, plain text) inside Charter: no new tab, nothing
+// downloaded. "Save copy…" writes the original file, with its real name, to a
+// folder you choose. Office files (Word, Excel…) can't be shown in a browser,
+// so for those it's Save copy, or link to the SharePoint/OneDrive copy instead.
+
+const EXT_TYPES = {
+  pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
+  webp: 'image/webp', bmp: 'image/bmp', svg: 'image/svg+xml', txt: 'text/plain', csv: 'text/csv',
+  md: 'text/plain', log: 'text/plain', json: 'text/plain'
+};
+
+// Which in-app viewer suits this file, if any: 'pdf', 'image', 'text' or null.
+function viewerKind(att) {
+  const ext = (att.name.split('.').pop() || '').toLowerCase();
+  const type = (att.type || EXT_TYPES[ext] || '').toLowerCase();
+  if (type === 'application/pdf') return 'pdf';
+  if (type.startsWith('image/')) return 'image';
+  if (type.startsWith('text/') && type !== 'text/html' || EXT_TYPES[ext] === 'text/plain') return 'text';
+  return null;
+}
+
+function attachmentBytes(att) {
+  return dataURLToBlob(att.data);
+}
+
+function attachmentButtons(att, stop = () => {}) {
+  const kind = viewerKind(att);
+  return [
+    kind ? h('button', { type: 'button', class: 'small', onclick: e => { stop(e); viewAttachment(att); } }, 'View') : '',
+    h('button', { type: 'button', class: 'small', title: 'Save the original file to a folder you choose', onclick: e => { stop(e); saveAttachmentCopy(att); } }, 'Save copy…')
+  ];
+}
+
 function attachmentView(att) {
   const stop = e => e.stopPropagation();
-  return h('span', { class: 'attach' },
-    h('span', { class: 'chip' }, `${att.name} (${fmtSize(att.size)})`),
-    h('button', { type: 'button', class: 'small', onclick: e => { stop(e); openAttachment(att); } }, 'Open'),
-    h('button', { type: 'button', class: 'small', onclick: e => { stop(e); downloadAttachment(att); } }, 'Download'));
+  return h('span', { class: 'attach' }, h('span', { class: 'chip' }, `${att.name} (${fmtSize(att.size)})`), attachmentButtons(att, stop));
 }
 
-function openAttachment(att) {
-  const url = URL.createObjectURL(dataURLToBlob(att.data));
-  const w = window.open(url, '_blank', 'noopener');
-  if (!w) downloadAttachment(att);
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
+let viewerUrl = null;
+function clearViewer() {
+  $('#viewerBody').replaceChildren();
+  if (viewerUrl) { URL.revokeObjectURL(viewerUrl); viewerUrl = null; }
 }
 
-function downloadAttachment(att) {
-  const url = URL.createObjectURL(dataURLToBlob(att.data));
+function viewAttachment(att) {
+  const kind = viewerKind(att);
+  if (!kind) return saveAttachmentCopy(att);
+  const dlg = $('#viewer');
+  const body = $('#viewerBody');
+  clearViewer();
+  $('#viewerTitle').textContent = att.name;
+  const blob = attachmentBytes(att);
+  if (kind === 'text') {
+    const pre = h('pre', { class: 'viewer-text' });
+    blob.text().then(t => { pre.textContent = t; });
+    body.replaceChildren(pre);
+  } else {
+    // The blob's type is set here from the viewer kind, never from the file, so
+    // a disguised file can't be run as a web page.
+    viewerUrl = URL.createObjectURL(new Blob([blob], { type: kind === 'pdf' ? 'application/pdf' : blob.type || 'image/png' }));
+    body.replaceChildren(kind === 'pdf'
+      ? h('iframe', { class: 'viewer-frame', src: viewerUrl, title: att.name })
+      : h('img', { class: 'viewer-img', src: viewerUrl, alt: att.name }));
+  }
+  $('#viewerSave').onclick = () => saveAttachmentCopy(att);
+  $('#viewerClose').onclick = () => dlg.close();
+  // The close event arrives a moment later; ignore it if the viewer has
+  // already been reopened with another file.
+  dlg.onclose = () => { if (!dlg.open) clearViewer(); };
+  if (!dlg.open) dlg.showModal();
+}
+
+async function saveAttachmentCopy(att) {
+  const blob = attachmentBytes(att);
+  if (typeof window.showSaveFilePicker === 'function') {
+    try {
+      const handle = await window.showSaveFilePicker({ suggestedName: att.name, id: 'charter-attachments' });
+      const w = await handle.createWritable();
+      await w.write(blob);
+      await w.close();
+      toast(`Saved ${handle.name}`);
+    } catch (err) {
+      if (err.name !== 'AbortError') toast('Could not save: ' + err.message, 6000);
+    }
+    return;
+  }
+  // Fallback (Firefox/Safari): a normal download with the real file name. The
+  // link is kept alive for 2 minutes so large downloads aren't cut off part-way.
+  const url = URL.createObjectURL(blob);
   const a = h('a', { href: url, download: att.name });
   document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  setTimeout(() => URL.revokeObjectURL(url), 120000);
 }
 
 const MAX_ATTACH = 25 * 1048576, WARN_ATTACH = 5 * 1048576;
@@ -864,7 +938,7 @@ function editItem(p, key, item) {
       const current = h('div', { class: 'attach' });
       const showCurrent = () => current.replaceChildren(attachment
         ? [h('span', { class: 'chip' }, `${attachment.name} (${fmtSize(attachment.size)})`),
-           h('button', { type: 'button', class: 'small', onclick: () => openAttachment(attachment) }, 'Open'),
+           attachmentButtons(attachment),
            h('button', { type: 'button', class: 'small danger', onclick: () => { attachment = null; showCurrent(); } }, 'Remove')]
         : h('span', { class: 'muted' }, 'No file attached'));
       showCurrent();

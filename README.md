@@ -35,6 +35,8 @@ Each entry in the Documents register can hold:
 - **An attached copy:** the file is stored inside the project file. It's portable, but it makes the file bigger.
   You get a warning above 5 MB, and 25 MB is the limit.
 
+**Viewing attachments:** PDFs, images and text files open in a viewer inside Charter, so nothing is downloaded. Word, Excel and other files can't be displayed by a browser, so they have **Save copy…**, which saves the original file, with its real name, to a folder you choose.
+
 ## Dictation
 Every multi-line text box has a 🎤 button. Click it, or press **Ctrl+D** while you're in the box, then speak. Click it or press Ctrl+D again to stop. (While Charter is open, Ctrl+D starts dictation instead of bookmarking the page.) You can say
 "new line", "new paragraph", "full stop", "comma", "question mark" or "bullet point".

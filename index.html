@@ -57,6 +57,16 @@
     </form>
   </dialog>
 
+  <dialog id="viewer" class="viewer" aria-labelledby="viewerTitle">
+    <div class="viewer-head">
+      <h2 id="viewerTitle"></h2>
+      <span class="spacer"></span>
+      <button type="button" id="viewerSave">Save copy…</button>
+      <button type="button" id="viewerClose" class="primary">Close</button>
+    </div>
+    <div id="viewerBody" class="viewer-body"></div>
+  </dialog>
+
   <input type="file" id="fallbackOpen" accept=".json,application/json" hidden>
 
   <div class="app-version" id="appVersion" aria-live="polite"></div>
