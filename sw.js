@@ -1,6 +1,6 @@
 // Offline support: caches the app's own files so it opens with no connection.
 // Bump VERSION whenever you change any app file so browsers pick up the update.
-const VERSION = 'charter-v3';
+const VERSION = 'charter-v4';
 const FILES = [
   './', 'index.html', 'css/app.css', 'js/app.js', 'js/db.js', 'js/fileio.js',
   'js/model.js', 'js/dictation.js', 'js/install.js', 'manifest.webmanifest', 'icon.svg',

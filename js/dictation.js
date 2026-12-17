@@ -65,7 +65,7 @@ export function withDictation(textarea) {
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'dictate-btn';
-  btn.title = 'Dictate (speak to type). Say "new line", "full stop", "comma"…';
+  btn.title = 'Dictate (Ctrl+D). Speak to type; say "new line", "full stop", "comma"…';
   btn.setAttribute('aria-label', 'Start dictation');
   btn.textContent = '🎤';
   const status = document.createElement('span');
@@ -192,9 +192,31 @@ async function start(textarea, btn, status) {
   active = { rec, stop, textarea };
   btn.classList.add('listening');
   btn.setAttribute('aria-label', 'Stop dictation');
-  status.textContent = local ? 'Listening (on this device)… click 🎤 to stop' : 'Listening… click 🎤 to stop';
+  status.textContent = local ? 'Listening (on this device)… press Ctrl+D or click 🎤 to stop' : 'Listening… press Ctrl+D or click 🎤 to stop';
   textarea.focus();
   try { rec.start(); } catch (err) { fatal = true; status.textContent = 'Could not start: ' + err.message; stopped = true; finish(); }
 }
 
 export function stopDictation() { if (active) active.stop(); }
+
+// Ctrl+D starts or stops dictation. It stops whatever is listening; otherwise
+// it starts in the text box you're in, or the first one in an open form.
+// (This replaces the browser's own Ctrl+D "bookmark this page" while Charter
+// is open.) `hint` is called with a message when there's nowhere to dictate.
+export function initDictationShortcut(hint) {
+  document.addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'd' || e.repeat) return;
+    e.preventDefault();
+    if (!dictationSupported) { hint('Dictation isn\'t available in this browser. Try Win + H.'); return; }
+    if (active) { active.stop(); return; }
+    const focused = document.activeElement;
+    let wrap = focused && focused.closest && focused.closest('.dictate-wrap');
+    if (!wrap) {
+      const dlg = document.querySelector('dialog[open]');
+      wrap = dlg && dlg.querySelector('.dictate-wrap');
+    }
+    const btn = wrap && wrap.querySelector('.dictate-btn');
+    if (btn) btn.click();
+    else hint('Click in a notes or description box first, then press Ctrl+D to dictate.');
+  });
+}

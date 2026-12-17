@@ -1,5 +1,5 @@
 import { kvGet, kvSet, kvDel } from './db.js';
-import { withDictation, stopDictation } from './dictation.js';
+import { withDictation, stopDictation, initDictationShortcut } from './dictation.js';
 import { initInstallPrompt } from './install.js';
 import {
   supportsDirectSave, pickNewFile, pickOpenFile, readHandle, lastModifiedOf, writeHandle,
@@ -890,6 +890,7 @@ function renderReport(p) {
 
 async function init() {
   initInstallPrompt();
+  initDictationShortcut(msg => toast(msg, 4500));
   $('#btnNewFile').addEventListener('click', newFile);
   $('#btnOpenFile').addEventListener('click', openFile);
   $('#btnSave').addEventListener('click', () => saveToFile());

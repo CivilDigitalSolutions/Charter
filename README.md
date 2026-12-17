@@ -36,7 +36,7 @@ Each entry in the Documents register can hold:
   You get a warning above 5 MB, and 25 MB is the limit.
 
 ## Dictation
-Every multi-line text box has a 🎤 button. Click it, speak, and click it again to stop. You can say
+Every multi-line text box has a 🎤 button. Click it, or press **Ctrl+D** while you're in the box, then speak. Click it or press Ctrl+D again to stop. (While Charter is open, Ctrl+D starts dictation instead of bookmarking the page.) You can say
 "new line", "new paragraph", "full stop", "comma", "question mark" or "bullet point".
 
 **Privacy:** where the browser supports **on-device** speech recognition (recent Chrome versions), the app uses it
