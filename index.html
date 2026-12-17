@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- The app never talks to a server: connect-src 'none' stops the page from sending or fetching any data. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-src blob:">
+  <title>Charter</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#1f3a5f">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="icon.svg" alt="" width="28" height="28">
+      <span>Charter</span>
+    </div>
+    <div class="file-status" id="fileStatus" aria-live="polite"></div>
+    <div class="file-actions">
+      <button type="button" id="btnNewFile">New file</button>
+      <button type="button" id="btnOpenFile">Open file</button>
+      <button type="button" id="btnSave" class="primary">Save</button>
+      <button type="button" id="btnSaveAs">Save as…</button>
+    </div>
+  </header>
+
+  <div class="banner" id="banner" hidden></div>
+
+  <div class="layout">
+    <nav class="sidebar" aria-label="Projects">
+      <button type="button" class="nav-item" data-nav="dashboard">Dashboard</button>
+      <div class="sidebar-head">
+        <span>Projects</span>
+        <button type="button" id="btnNewProject" class="small primary">+ New</button>
+      </div>
+      <input type="search" id="projectSearch" placeholder="Filter projects…" aria-label="Filter projects">
+      <ul id="projectList" class="project-list"></ul>
+    </nav>
+
+    <main id="main" tabindex="-1"></main>
+  </div>
+
+  <dialog id="modal">
+    <form method="dialog" id="modalForm">
+      <h2 id="modalTitle"></h2>
+      <div id="modalBody"></div>
+      <div class="modal-actions">
+        <button type="button" id="modalDelete" class="danger" hidden>Delete</button>
+        <span class="spacer"></span>
+        <button type="button" id="modalCancel">Cancel</button>
+        <button type="submit" id="modalOk" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <input type="file" id="fallbackOpen" accept=".json,application/json" hidden>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
