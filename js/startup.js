@@ -8,9 +8,10 @@
 
 import { withDictation } from './dictation.js';
 import {
-  PHASES, PHASE_INFO, PRE_PROJECT, STRATEGIC_ALIGNMENT, APPROACHES, BOARD_ROLES, GATE_DECISIONS,
-  phaseOf, canMove, movePhase, suChecklist, suProgress, stepDone, openGate,
-  submitForGate, withdrawSubmission, recordGateDecision
+  PHASES, PHASE_INFO, SU_PHASES, STRATEGIC_ALIGNMENT, APPROACHES, BOARD_ROLES, OBC_FIELDS, CONFIDENCE, TASK_SOURCES,
+  phaseOf, stageOf, canMove, movePhase, suChecklist, suProgress, stepDone, openGate, openTasks, gateDef, gatesOf,
+  phaseForDecision, lastDecision as lastGateDecision, submitForGate, withdrawSubmission, decideGate,
+  suggestedTasks, addSuggestedTask, dismissSuggestion, newId
 } from './lifecycle.js';
 
 let ctx;
@@ -30,7 +31,7 @@ const STEPS = [
 
 const filled = v => v != null && String(v).trim() !== '';
 const lastHistory = (p, to) => p.lifecycle.history.filter(e => e.to === to).at(-1);
-const lastDecision = p => p.lifecycle.gates.filter(g => g.decision).at(-1);
+const lastDecision = p => lastGateDecision(p, 'SU');
 
 // ---------------------------------------------------------------------------
 // Small shared pieces (also used by the dashboard and sidebar)
@@ -41,25 +42,34 @@ export function lifecycleBadge(p) {
   return ph ? ctx.badge(ph, (PHASE_INFO[ph] || {}).cls) : '';
 }
 
-export function progressBar(p) {
+// prog: { done, total, pct } (defaults to SU readiness).
+export function progressBar(p, prog = suProgress(p), what = 'start-up') {
   const { h } = ctx;
-  const { done, total, pct } = suProgress(p);
+  const { done, total, pct } = prog;
   const bar = h('span', { class: 'bar' + (done === total ? ' complete' : '') });
   bar.style.width = pct + '%';
-  return h('span', { class: 'progress', title: `${done} of ${total} start-up items complete`, role: 'img', 'aria-label': `${done} of ${total} start-up items complete` },
+  return h('span', { class: 'progress', title: `${done} of ${total} ${what} items complete`, role: 'img', 'aria-label': `${done} of ${total} ${what} items complete` },
     h('span', { class: 'track' }, bar), h('span', { class: 'pct' }, `${done}/${total}`));
 }
 
-// Dashboard cell: phase badge, plus SU progress while the project is in start-up.
+// Dashboard cell: lifecycle stage (SU / IP / Delivery), phase badge, the
+// phase's readiness progress, and initiation tasks still open.
 export function lifecycleCell(p) {
+  const { h } = ctx;
   const ph = phaseOf(p);
-  if (!ph) return ctx.h('span', { class: 'muted' }, '—');
-  return ctx.h('div', { class: 'lc-cell' }, lifecycleBadge(p), PRE_PROJECT.includes(ph) && ph !== PHASES.MANDATE ? progressBar(p) : '');
+  if (!ph) return h('span', { class: 'muted' }, '—');
+  const info = PHASE_INFO[ph] || {};
+  const stage = stageOf(p);
+  const left = openTasks(p).length;
+  return h('div', { class: 'lc-cell' },
+    h('div', { class: 'lc-row' }, stage ? h('span', { class: 'stage-chip', title: { SU: 'Starting up a project', IP: 'Initiating a project', Delivery: 'Delivering the project' }[stage] }, stage) : '', lifecycleBadge(p)),
+    info.progress ? progressBar(p, info.progress(p), stage === 'IP' ? 'PID' : 'start-up') : '',
+    stage === 'IP' && left ? h('span', { class: 'muted small' }, `${left} initiation task${left === 1 ? '' : 's'} open`) : '');
 }
 
 // Names already known (stakeholders and SU roles across all projects), for
 // suggestions in the people fields.
-function peopleDatalist(id) {
+export function peopleDatalist(id) {
   const names = new Set();
   for (const proj of ctx.state.ws.projects) {
     for (const s of proj.stakeholders) if (filled(s.name)) names.add(s.name.trim());
@@ -70,7 +80,7 @@ function peopleDatalist(id) {
   return ctx.h('datalist', { id }, [...names].sort().map(n => ctx.h('option', { value: n })));
 }
 
-const withList = (field, listId) => { field.querySelector('input').setAttribute('list', listId); return field; };
+export const withList = (field, listId) => { field.querySelector('input').setAttribute('list', listId); return field; };
 
 // ---------------------------------------------------------------------------
 // Quick capture: Project Mandate
@@ -184,7 +194,7 @@ function notTrackedCard(p) {
       h('button', { type: 'button', onclick: asMandate }, 'Treat it as a mandate first')));
 }
 
-function shelve(p) {
+export function shelve(p) {
   const why = prompt(`Shelve "${p.name}"? You can reopen it as a mandate later.\n\nReason (optional):`);
   if (why === null) return;
   ctx.change(p, () => movePhase(p, PHASES.SHELVED, why.trim() || 'Shelved'));
@@ -219,11 +229,11 @@ function phaseActions(p) {
       ctx.render();
     }));
   }
-  if (ph !== PHASES.AWAITING && canMove(p, PHASES.SHELVED)) out.push(btn('Shelve', () => shelve(p), 'danger'));
+  if (SU_PHASES.includes(ph) && ph !== PHASES.AWAITING && canMove(p, PHASES.SHELVED)) out.push(btn('Shelve', () => shelve(p), 'danger'));
   if (canMove(p, PHASES.MANDATE) && ph === PHASES.SHELVED) {
     out.push(btn('Reopen as mandate', () => { ctx.change(p, () => movePhase(p, PHASES.MANDATE, 'Reopened')); ctx.render(); }, 'primary'));
   }
-  if (ph === PHASES.APPROVED) out.push(btn('Go to project overview', () => ctx.go(`#/project/${p.id}/overview`)));
+  if (!SU_PHASES.includes(ph) && ph !== PHASES.SHELVED) out.push(btn('Go to Initiation (IP)', () => ctx.go(`#/project/${p.id}/initiation`), 'primary'));
   return out;
 }
 
@@ -239,13 +249,13 @@ function phaseMessage(p) {
     [PHASES.AWAITING]: `Submitted to the project board on ${fmtDate((openGate(p) || {}).submitted) || when(lastHistory(p, ph))}. Record its decision under Readiness & gate.`,
     [PHASES.APPROVED]: `The project board authorised initiation${d && d.date ? ' on ' + fmtDate(d.date) : ''}${d && d.approver ? ' (' + d.approver + ')' : ''}. The project is now in the Initiation stage, where the Project Initiation Documentation (PID) is prepared.`,
     [PHASES.SHELVED]: (() => { const e = lastHistory(p, ph); return `Shelved${e ? ' on ' + when(e) : ''}${e && e.note && e.note !== 'Shelved' ? ': "' + e.note + '"' : ''}. Reopen it as a mandate to pick it up again.`; })()
-  }[ph];
+  }[ph] || (d ? `Start-up is complete: the project board authorised initiation${d.date ? ' on ' + fmtDate(d.date) : ''}. The project is now at "${ph}".` : '');
   return msg ? h('p', { class: 'hint', style: 'margin:0' }, msg) : '';
 }
 
 // ---- Steps -------------------------------------------------------------------
 
-const card = (title, help, ...kids) => ctx.h('div', { class: 'card' }, ctx.h('h2', {}, title), help ? ctx.h('p', { class: 'hint' }, help) : '', ...kids);
+export const card = (title, help, ...kids) => ctx.h('div', { class: 'card' }, ctx.h('h2', {}, title), help ? ctx.h('p', { class: 'hint' }, help) : '', ...kids);
 
 function mandateSection(p, refresh) {
   const { h, bound } = ctx;
@@ -260,7 +270,7 @@ function mandateSection(p, refresh) {
     peopleDatalist('peopleList'));
 }
 
-function rolesSection(p, refresh) {
+export function rolesSection(p, refresh = () => {}) {
   const { h, bound } = ctx;
   const r = 'lifecycle.su.roles';
   return h('div', {},
@@ -321,7 +331,7 @@ function pickPastLessons(p) {
       const chosen = boxes.filter(b => b.box.checked);
       ctx.change(p, () => {
         for (const { proj, l } of chosen) {
-          p.lifecycle.su.lessons.push({ id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()), title: l.lesson, source: proj.name, action: l.recommendation || '' });
+          p.lifecycle.su.lessons.push({ id: newId(), title: l.lesson, source: proj.name, action: l.recommendation || '' });
         }
       });
       ctx.render();
@@ -330,16 +340,49 @@ function pickPastLessons(p) {
   });
 }
 
+// Confidence selector and assumption note for one field. metaPath points at
+// its { confidence, note } object.
+export function confidenceControls(p, metaPath, onAfter) {
+  const { h, bound } = ctx;
+  return h('div', { class: 'conf-row' },
+    bound(p, `${metaPath}.confidence`, { type: 'select', options: ['', ...CONFIDENCE], label: 'Confidence', onAfter }),
+    bound(p, `${metaPath}.note`, { label: 'Assumption note', placeholder: 'What is being assumed or guessed?', onAfter }));
+}
+
 function businessSection(p, refresh) {
   const { h, bound } = ctx;
-  const o = 'lifecycle.su.obc';
-  return card('Outline business case', 'Why the project is worth doing, at a high level. The Executive owns it. It is developed into the full business case during initiation.',
-    h('div', { class: 'grid cols-2' },
-      bound(p, `${o}.reasons`, { type: 'textarea', label: 'Reasons (why?)', cls: 'span-all', onAfter: refresh }),
-      bound(p, `${o}.benefits`, { type: 'textarea', label: 'Expected benefits', cls: 'span-all', onAfter: refresh }),
-      bound(p, `${o}.costRange`, { label: 'Estimated cost range', placeholder: 'e.g. £20,000 – £35,000', onAfter: refresh }),
-      bound(p, `${o}.timescale`, { label: 'High-level timescale', placeholder: 'e.g. 6–9 months; live by Q3 2027', onAfter: refresh }),
-      bound(p, `${o}.risks`, { type: 'textarea', label: 'Major risks', cls: 'span-all', onAfter: refresh })));
+  const placeholders = { costRange: 'e.g. £20,000 – £35,000', timescale: 'e.g. 6–9 months; live by Q3 2027' };
+  return card('Outline business case', 'Why the project is worth doing, at a high level. The Executive owns it. Mark how sure you are of each part: anything that is a Guess, or still blank, becomes a suggested task in the initiation stage plan.',
+    h('div', { class: 'grid' }, OBC_FIELDS.map(f => h('div', { class: 'conf-field' },
+      bound(p, `lifecycle.su.obc.${f.key}`, { type: placeholders[f.key] ? 'text' : 'textarea', label: f.label, placeholder: placeholders[f.key], onAfter: refresh }),
+      confidenceControls(p, `lifecycle.su.obcMeta.${f.key}`, refresh)))));
+}
+
+// Suggested tasks (from guesses, lessons, board conditions, PID gaps) with
+// one-click "Add to Initiation Stage Plan".
+export function suggestionsCard(p) {
+  const { h } = ctx;
+  const list = suggestedTasks(p);
+  if (!list.length) return '';
+  const add = s => { ctx.change(p, () => addSuggestedTask(p, s)); ctx.render(); ctx.toast(`Added: ${s.task}`); };
+  const addAll = items => { ctx.change(p, () => items.forEach(s => addSuggestedTask(p, s))); ctx.render(); ctx.toast(`Added ${items.length} task(s).`); };
+  const dismiss = s => { ctx.change(p, () => dismissSuggestion(p, s.key)); ctx.render(); };
+  // PID gaps mirror the readiness checklist, so they sit folded away.
+  const main = list.filter(s => s.source !== 'PID Gap');
+  const gaps = list.filter(s => s.source === 'PID Gap');
+  const row = s => h('li', {},
+    h('div', {}, h('span', { class: 'badge grey' }, s.source), ' ', h('strong', {}, s.task), h('div', { class: 'hint' }, s.why)),
+    h('div', { class: 'su-actions no-print' },
+      h('button', { type: 'button', class: 'primary small', onclick: () => add(s) }, 'Add to Initiation Stage Plan'),
+      h('button', { type: 'button', class: 'small', title: 'Hide this suggestion', onclick: () => dismiss(s) }, 'Dismiss')));
+  return h('div', { class: 'card suggest' },
+    h('div', { class: 'card-head' }, h('h2', {}, `Suggested tasks (${main.length})`),
+      main.length > 1 ? h('button', { type: 'button', class: 'small no-print', onclick: () => addAll(main) }, 'Add all') : ''),
+    h('p', { class: 'hint' }, 'From guesses and gaps in the business case, lessons from past projects, and project board conditions.'),
+    h('ul', { class: 'suggest-list' }, main.map(row)),
+    gaps.length ? h('details', { class: 'suggest-gaps' },
+      h('summary', {}, `PID gaps (${gaps.length}): unfinished PID sections you can turn into tasks`),
+      h('ul', { class: 'suggest-list' }, gaps.map(row))) : '');
 }
 
 function approachSection(p, refresh) {
@@ -364,22 +407,23 @@ function planSection(p) {
     help: 'Only the next stage: the work needed to produce the Project Initiation Documentation. Later stages are planned during initiation.',
     fields: [
       { key: 'task', label: 'Task', type: 'text', required: true, list: true, wide: true },
+      { key: 'source', label: 'Source', type: 'select', options: TASK_SOURCES, list: true },
       { key: 'owner', label: 'Owner', type: 'text', list: true, datalist: 'peopleList' },
       { key: 'target', label: 'Target date', type: 'date', list: true },
       { key: 'effort', label: 'Effort (days)', type: 'number', list: true },
-      { key: 'cost', label: 'Cost (£)', type: 'number', list: true, money: true },
-      { key: 'done', label: 'Done', type: 'checkbox', list: true }
-    ]
+      { key: 'cost', label: 'Cost (£)', type: 'number', list: true, money: true }
+    ],
+    afterSave: t => { t.status ||= 'To Do'; }
   });
   if (items.length) {
     editor.append(h('div', { class: 'stats', style: 'margin:.75rem 0 0' },
-      h('div', { class: 'stat' }, h('div', { class: 'v' }, items.length), h('div', { class: 'l' }, `Tasks (${items.filter(i => i.done).length} done)`)),
+      h('div', { class: 'stat' }, h('div', { class: 'v' }, items.length), h('div', { class: 'l' }, `Tasks (${items.filter(i => i.status === 'Done').length} done)`)),
       h('div', { class: 'stat' }, h('div', { class: 'v' }, fmtNum(effort) || 0), h('div', { class: 'l' }, 'Effort (days)')),
       h('div', { class: 'stat' }, h('div', { class: 'v' }, fmtMoney(cost) || '£0'), h('div', { class: 'l' }, 'Cost to plan initiation')),
       h('div', { class: 'stat' }, h('div', { class: 'v' }, end ? fmtDate(end) : '—'), h('div', { class: 'l' }, 'Initiation planned to finish'))));
   }
   editor.append(peopleDatalist('peopleList'));
-  return editor;
+  return h('div', {}, suggestionsCard(p), editor);
 }
 
 // ---- Readiness checklist and gate decision -----------------------------------
@@ -390,22 +434,40 @@ function gateSection(p) {
   const list = suChecklist(p);
   const { done, total } = suProgress(p);
 
-  const checklist = card('Readiness checklist', `${done} of ${total} complete. The project board uses these products to decide whether to authorise initiation.`,
-    h('ul', { class: 'checklist' }, list.map(c => h('li', { class: c.done ? 'done' : '' },
-      h('span', { class: 'mark' + (c.done ? ' done' : '') }, c.done ? '✓' : '○'),
-      h('button', { type: 'button', class: 'link', onclick: () => ctx.go(`#/project/${p.id}/startup/${c.step}`) }, c.label)))),
+  const checklist = checklistCard('Readiness checklist', list, step => `#/project/${p.id}/startup/${step}`,
     canMove(p, PHASES.AWAITING) ? h('div', { class: 'no-print', style: 'margin-top:.75rem' },
       h('button', { type: 'button', class: 'primary', onclick: () => submit(p) }, 'Submit for gate decision')) : '');
 
-  const panel = ph === PHASES.AWAITING ? decisionPanel(p) : '';
+  const panel = ph === PHASES.AWAITING ? gatePanel(p, 'SU', {
+    title: 'Project board review',
+    help: 'Directing a Project: the board decides whether to authorise initiation. Approving moves the project into the Initiation stage and copies the mandate and outline business case into the project\'s main records where those are still empty.',
+    approved: 'Approved: the project is ready for the Initiation stage.'
+  }) : '';
 
-  const gates = p.lifecycle.gates.slice().reverse();
-  const history = card('Gate history', '',
+  return h('div', {}, panel, checklist, gateHistory(p, 'SU'));
+}
+
+// Checklist card shared by the gates. items: [{ step, label, done }]; stepHref
+// turns a step into a link.
+export function checklistCard(title, items, stepHref, extra = '') {
+  const { h } = ctx;
+  const done = items.filter(c => c.done).length;
+  return card(title, `${done} of ${items.length} complete.`,
+    h('ul', { class: 'checklist' }, items.map(c => h('li', { class: c.done ? 'done' : '' },
+      h('span', { class: 'mark' + (c.done ? ' done' : '') }, c.done ? '✓' : '○'),
+      h('button', { type: 'button', class: 'link', onclick: () => ctx.go(stepHref(c.step)) }, c.label)))),
+    extra);
+}
+
+export function gateHistory(p, key) {
+  const { h, fmtDate } = ctx;
+  const gates = gatesOf(p, key).slice().reverse();
+  return card(key === 'IP' ? 'Gate 2 history' : 'Gate history', '',
     gates.length ? h('div', { class: 'table-wrap' }, h('table', {},
       h('thead', {}, h('tr', {}, ['Submitted', 'Readiness', 'Decision', 'Date', 'Approver', 'Notes / conditions'].map(t => h('th', {}, t)))),
       h('tbody', {}, gates.map(g => h('tr', {},
         h('td', {}, fmtDate(g.submitted)), h('td', {}, g.readiness || ''),
-        h('td', {}, g.decision ? ctx.badge(g.decision, (PHASE_INFO[GATE_DECISIONS[g.decision]] || {}).cls) : ctx.badge('Awaiting', 'amber')),
+        h('td', {}, g.decision ? ctx.badge(g.decision, (PHASE_INFO[phaseForDecision(g.decision)] || {}).cls) : ctx.badge('Awaiting', 'amber')),
         h('td', {}, fmtDate(g.date)), h('td', {}, g.approver || ''), h('td', { class: 'pre' }, g.notes || '')))))) :
       h('p', { class: 'empty' }, 'Not submitted to the project board yet.'),
     p.lifecycle.history.length ? h('details', { class: 'no-print', style: 'margin-top:.75rem' },
@@ -413,27 +475,27 @@ function gateSection(p) {
       h('ul', { class: 'feed' }, p.lifecycle.history.slice().reverse().map(e => h('li', {},
         h('div', { class: 'when' }, new Date(e.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })),
         h('div', { class: 'body' }, `${e.from || 'Not tracked'} → ${e.to}${e.note ? ' · ' + e.note : ''}`))))) : '');
-
-  return h('div', {}, panel, checklist, history);
 }
 
-function decisionPanel(p) {
+// The project board's decision form for a gate (see registerGate in lifecycle.js).
+export function gatePanel(p, key, { title, help, approved }) {
   const { h } = ctx;
-  const dec = h('select', { id: 'g_dec' }, h('option', { value: '' }, '— choose —'), Object.keys(GATE_DECISIONS).map(o => h('option', { value: o }, o)));
+  const def = gateDef(key);
+  const dec = h('select', { id: 'g_dec' }, h('option', { value: '' }, '— choose —'), Object.keys(def.decisions).map(o => h('option', { value: o }, o)));
   const date = h('input', { id: 'g_date', type: 'date', value: ctx.todayISO() });
   const approver = h('input', { id: 'g_appr', value: p.lifecycle.su.roles.executive, list: 'peopleList' });
   const notes = h('textarea', { id: 'g_notes', placeholder: 'Conditions of approval, revisions needed, or why it was shelved' });
   const record = () => {
     if (!dec.value) { ctx.toast('Choose a decision first.'); dec.focus(); return; }
-    if (dec.value === 'Reject / Shelve' && !confirm('Shelve this project? It can be reopened as a mandate later.')) return;
-    ctx.change(p, () => recordGateDecision(p, { decision: dec.value, date: date.value, approver: approver.value.trim(), notes: notes.value }));
+    if (def.decisions[dec.value] === PHASES.SHELVED && !confirm('Shelve this project? It can be picked up again later.')) return;
+    ctx.change(p, () => decideGate(p, key, { decision: dec.value, date: date.value, approver: approver.value.trim(), notes: notes.value }));
     ctx.render();
-    ctx.toast(dec.value === 'Approve to Initiate' ? 'Approved: the project is ready for the Initiation stage.' : `Recorded: ${dec.value}.`, 5000);
+    ctx.toast(dec.value === def.approve ? approved : `Recorded: ${dec.value}.`, 5000);
   };
   const field = (id, label, el, cls = '') => h('div', { class: cls }, h('label', { for: id }, label), el);
   return h('div', { class: 'card gate-panel' },
-    h('h2', {}, 'Project board review'),
-    h('p', { class: 'hint' }, 'Directing a Project: the board decides whether to authorise initiation. Approving moves the project into the Initiation stage and copies the mandate and outline business case into the project\'s main records where those are still empty.'),
+    h('h2', {}, title),
+    h('p', { class: 'hint' }, help),
     h('div', { class: 'grid cols-3' },
       field('g_dec', 'Decision', dec), field('g_date', 'Decision date', date), field('g_appr', 'Approver', approver),
       field('g_notes', 'Decision notes / conditions', withDictation(notes), 'span-all')),
@@ -445,7 +507,8 @@ function decisionPanel(p) {
 // A small add/edit/remove list for the nested SU lists (board, lessons, plan)
 // ---------------------------------------------------------------------------
 
-function listEditor(p, getItems, def) {
+// def: { title, singular, help, fields, sort, extra, rowActions(item) => [buttons], afterSave(item) }
+export function listEditor(p, getItems, def) {
   const { h, fmtDate, fmtMoney, fmtNum, truncate } = ctx;
   let items = getItems();
   if (def.sort) items = items.slice().sort((a, b) => String(a[def.sort] || '~').localeCompare(String(b[def.sort] || '~')));
@@ -454,6 +517,7 @@ function listEditor(p, getItems, def) {
     const v = it[f.key];
     if (f.type === 'date') return h('td', {}, fmtDate(v));
     if (f.type === 'checkbox') return h('td', {}, v ? '✓' : '');
+    if (f.badge) return h('td', {}, v ? ctx.badge(v, f.badge(v)) : '');
     if (f.type === 'number') return h('td', {}, f.money ? fmtMoney(v) : fmtNum(v));
     if (f.type === 'textarea') return h('td', { class: 'pre' }, truncate(v));
     return h('td', {}, v || '');
@@ -464,8 +528,9 @@ function listEditor(p, getItems, def) {
         h('button', { type: 'button', class: 'primary small no-print', onclick: () => editListItem(p, getItems, def, null) }, `+ Add ${def.singular}`))),
     def.help ? h('p', { class: 'hint' }, def.help) : '',
     items.length ? h('div', { class: 'table-wrap' }, h('table', {},
-      h('thead', {}, h('tr', {}, cols.map(f => h('th', {}, f.label)))),
-      h('tbody', {}, items.map(it => h('tr', { class: 'clickable', onclick: () => editListItem(p, getItems, def, it) }, cols.map(f => cell(f, it)))))))
+      h('thead', {}, h('tr', {}, cols.map(f => h('th', {}, f.label)), def.rowActions ? h('th', { class: 'no-print' }, '') : '')),
+      h('tbody', {}, items.map(it => h('tr', { class: 'clickable', onclick: () => editListItem(p, getItems, def, it) }, cols.map(f => cell(f, it)),
+        def.rowActions ? h('td', { class: 'no-print', onclick: e => e.stopPropagation() }, def.rowActions(it)) : '')))))
       : h('p', { class: 'empty' }, `No ${def.singular}s yet.`));
 }
 
@@ -497,9 +562,10 @@ function editListItem(p, getItems, def, item) {
       ctx.render();
     },
     onSave: form => {
-      const out = item || { id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()) };
+      const out = item || { id: newId() };
       ctx.change(p, () => {
         for (const f of def.fields) out[f.key] = f.type === 'checkbox' ? form.elements[f.key].checked : form.elements[f.key].value;
+        if (def.afterSave) def.afterSave(out);
         if (isNew) getItems().push(out);
       });
       ctx.render();
@@ -536,8 +602,11 @@ export function briefDoc(p, { embedded = false } = {}) {
       kv([['Originator', mandate.originator], ['Date received', fmtDate(mandate.received)], ['Strategic alignment', mandate.alignment]]),
       h('h4', {}, 'Problem statement'), text(mandate.problem)),
     h('section', {}, h(H, {}, '2. Outline business case'),
-      kv([['Reasons', su.obc.reasons], ['Expected benefits', su.obc.benefits], ['Estimated cost range', su.obc.costRange],
-        ['High-level timescale', su.obc.timescale], ['Major risks', su.obc.risks]])),
+      kv(OBC_FIELDS.map(f => {
+        const m = su.obcMeta[f.key];
+        const v = filled(su.obc[f.key]) ? su.obc[f.key] + (m.confidence ? ` [${m.confidence}${m.note ? ': ' + m.note : ''}]` : '') : '';
+        return [f.label, v];
+      }))),
     h('section', {}, h(H, {}, '3. Project approach'),
       kv([['Delivery approach', su.approach.type], ['Rationale', su.approach.rationale]])),
     h('section', {}, h(H, {}, '4. Project management team'),
@@ -548,8 +617,8 @@ export function briefDoc(p, { embedded = false } = {}) {
       tbl(['Lesson', 'Source', 'Action / impact'], su.lessons.map(l => [l.title, l.source, l.action]),
         su.lessonsReviewed ? 'Reviewed: no lessons apply.' : 'None recorded.')),
     h('section', {}, h(H, {}, '6. Initiation stage plan'),
-      tbl(['Task', 'Owner', 'Target', 'Effort (days)', 'Cost', 'Done'],
-        plan.map(t => [t.task, t.owner, fmtDate(t.target), fmtNum(t.effort), fmtMoney(t.cost), t.done ? '✓' : '']), 'No tasks yet.'),
+      tbl(['Task', 'Source', 'Owner', 'Target', 'Effort (days)', 'Cost', 'Status'],
+        plan.map(t => [t.task, t.source, t.owner, fmtDate(t.target), fmtNum(t.effort), fmtMoney(t.cost), t.status]), 'No tasks yet.'),
       plan.length ? h('p', { class: 'muted' }, `Total: ${fmtNum(plan.reduce((s, t) => s + num(t.effort), 0)) || 0} days, ${fmtMoney(plan.reduce((s, t) => s + num(t.cost), 0)) || '£0'}.`) : ''),
     d ? h('section', {}, h(H, {}, '7. Project board decision'),
       kv([['Decision', d.decision], ['Date', fmtDate(d.date)], ['Approver', d.approver], ['Notes / conditions', d.notes]])) : '');

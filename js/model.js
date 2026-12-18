@@ -51,7 +51,11 @@ export function newProject(name = 'New project') {
     process: PROCESSES[0],
     currentStage: '',
     dates: { opened: todayISO(), plannedStart: '', plannedEnd: '', deadline: '', closed: '' },
-    businessCase: { reasons: '', options: '', expectedCost: '', actualCost: '', investmentAppraisal: '' },
+    businessCase: {
+      reasons: '', options: '', expectedCost: '', actualCost: '', investmentAppraisal: '',
+      // Added for the full business case in initiation (see initiation.js).
+      runningCost: '', costBasis: '', expectedBenefits: '', timescale: '', majorRisks: ''
+    },
     tolerances: Object.fromEntries(TOLERANCE_AREAS.map(a => [a, ''])),
     benefits: [],
     stakeholders: [],

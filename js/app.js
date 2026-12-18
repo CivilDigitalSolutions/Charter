@@ -11,8 +11,10 @@ import {
   newWorkspace, newProject, normaliseWorkspace, daysOpen, formatDuration, daysUntil, isOpen,
   savingsTotals, riskScore, riskBand, upcomingItems, todayISO, uid
 } from './model.js';
-import { PHASES, PRE_PROJECT, DRAFTING, phaseOf } from './lifecycle.js';
+import { PHASES, PHASE_INFO, DRAFTING, phaseOf, stageOf } from './lifecycle.js';
 import { initStartup, captureMandate, startupTab, renderBriefPage, lifecycleBadge, lifecycleCell } from './startup.js';
+import { initInitiation, initiationTab, renderPidPage } from './initiation-view.js';
+import { IP_PHASES } from './initiation.js';
 
 // ---------------------------------------------------------------------------
 // State
@@ -374,6 +376,7 @@ function render() {
   if (r.kind === 'project' && findProject(r.id)) renderProject(findProject(r.id), r.tab, r.sub);
   else if (r.kind === 'report' && findProject(r.id)) renderReport(findProject(r.id));
   else if (r.kind === 'brief' && findProject(r.id)) renderBriefPage(main, findProject(r.id));
+  else if (r.kind === 'pid' && findProject(r.id)) renderPidPage(main, findProject(r.id));
   else renderDashboard();
 }
 
@@ -395,7 +398,7 @@ function renderSidebar() {
   list.replaceChildren(...items.map(p => h('li', {},
     h('button', { type: 'button', class: r.id === p.id ? 'active' : '', onclick: () => go(`#/project/${p.id}`) },
       h('span', { class: 'pl-name' }, p.name || 'Untitled'),
-      h('span', { class: 'pl-meta' }, `${PRE_PROJECT.includes(phaseOf(p)) ? phaseOf(p) : p.status} · ${p.priority} · ${daysOpen(p) ?? '—'} days`)))));
+      h('span', { class: 'pl-meta' }, `${['SU', 'IP'].includes(stageOf(p)) ? phaseOf(p) : p.status} · ${p.priority} · ${daysOpen(p) ?? '—'} days`)))));
   if (!items.length) list.append(h('li', { class: 'empty' }, state.ws.projects.length ? 'No matches' : 'No projects yet'));
 }
 
@@ -419,7 +422,8 @@ function renderDashboard() {
   }, { he: 0, hr: 0, ce: 0, cr: 0 });
   const mandates = projects.filter(p => phaseOf(p) === PHASES.MANDATE).length;
   const drafting = projects.filter(p => DRAFTING.includes(phaseOf(p))).length;
-  const awaiting = projects.filter(p => phaseOf(p) === PHASES.AWAITING).length;
+  const initiating = projects.filter(p => [PHASES.APPROVED, IP_PHASES.INITIATING, IP_PHASES.PID_REVISIONS].includes(phaseOf(p))).length;
+  const awaiting = projects.filter(p => [PHASES.AWAITING, IP_PHASES.AWAITING_PID].includes(phaseOf(p))).length;
   const avgOpen = open.length ? Math.round(open.reduce((s, p) => s + (daysOpen(p) || 0), 0) / open.length) : 0;
 
   const stat = (v, l, cls) => h('div', { class: 'stat' }, h('div', { class: `v ${cls || ''}` }, v), h('div', { class: 'l' }, l));
@@ -436,7 +440,8 @@ function renderDashboard() {
       stat(projects.length - open.length, 'Closed / cancelled'),
       stat(mandates, 'Mandates (ideas not yet started up)'),
       stat(drafting, 'In start-up (SU)'),
-      stat(awaiting, 'Awaiting gate decision'),
+      stat(initiating, 'In initiation (IP)'),
+      stat(awaiting, 'Awaiting a gate decision (SU or PID)'),
       stat(overdue, 'Overdue items', overdue ? 'overdue' : ''),
       stat(soon.length - overdue, 'Due in next 30 days'),
       stat(avgOpen, 'Average days open (open projects)'),
@@ -445,7 +450,7 @@ function renderDashboard() {
     h('div', { class: 'card' },
       h('div', { class: 'card-head' }, h('h2', {}, 'Projects')),
       projects.length ? h('div', { class: 'table-wrap' }, h('table', {},
-        h('thead', {}, h('tr', {}, ['Project', 'Status', 'Start-up (PRINCE2)', 'RAG', 'Priority', 'Lead', 'Stage / process', 'Days open', 'Deadline', 'Latest update'].map(t => h('th', {}, t)))),
+        h('thead', {}, h('tr', {}, ['Project', 'Status', 'Lifecycle (PRINCE2)', 'RAG', 'Priority', 'Lead', 'Stage / process', 'Days open', 'Deadline', 'Latest update'].map(t => h('th', {}, t)))),
         h('tbody', {}, sortedProjects().map(p => {
           const last = latest(p.updates, 'date');
           const dl = daysUntil(p.dates.deadline);
@@ -501,6 +506,7 @@ function nudgeToSave() {
 const TABS = [
   ['overview', 'Overview'],
   ['startup', 'Start-up (SU)'],
+  ['initiation', 'Initiation (IP)'],
   ['business', 'Business case', p => p.benefits.length],
   ['plans', 'Plans & timeline', p => p.stages.length + p.deadlines.length],
   ['updates', 'Progress', p => p.updates.length],
@@ -516,7 +522,7 @@ const TABS = [
 
 function renderProject(p, tab, sub) {
   // Projects still in start-up open on the SU workspace; the rest on the overview.
-  if (!tab) tab = PRE_PROJECT.includes(phaseOf(p)) ? 'startup' : 'overview';
+  if (!tab) tab = (PHASE_INFO[phaseOf(p)] || {}).tab || 'overview';
   const header = h('div', { id: 'projHeader' });
   fillHeader(header, p);
   const tabs = h('div', { class: 'tabs', role: 'tablist' }, TABS.map(([key, label, count]) => {
@@ -528,6 +534,7 @@ function renderProject(p, tab, sub) {
   const views = {
     overview: () => overviewTab(p),
     startup: () => startupTab(p, sub),
+    initiation: () => initiationTab(p, sub),
     business: () => businessTab(p),
     plans: () => plansTab(p),
     stakeholders: () => collectionCard(p, 'stakeholders')
@@ -711,8 +718,13 @@ function businessTab(p) {
       h('div', { class: 'grid cols-2' },
         bound(p, 'businessCase.reasons', { type: 'textarea', label: 'Reasons (why are we doing this?)', cls: 'span-all' }),
         bound(p, 'businessCase.options', { type: 'textarea', label: 'Options considered (including "do nothing")', cls: 'span-all' }),
-        bound(p, 'businessCase.expectedCost', { type: 'number', label: 'Expected cost (£)' }),
+        bound(p, 'businessCase.expectedBenefits', { type: 'textarea', label: 'Expected benefits', cls: 'span-all' }),
+        bound(p, 'businessCase.expectedCost', { type: 'number', label: 'Expected one-off cost (£)' }),
+        bound(p, 'businessCase.runningCost', { type: 'number', label: 'Running costs (£ per year)' }),
         bound(p, 'businessCase.actualCost', { type: 'number', label: 'Actual cost to date (£)' }),
+        bound(p, 'businessCase.timescale', { label: 'Timescale' }),
+        bound(p, 'businessCase.costBasis', { type: 'textarea', label: 'Cost basis and breakdown', cls: 'span-all' }),
+        bound(p, 'businessCase.majorRisks', { type: 'textarea', label: 'Major risks', cls: 'span-all' }),
         bound(p, 'businessCase.investmentAppraisal', { type: 'textarea', label: 'Investment appraisal / value for money', cls: 'span-all' }))),
     h('div', { class: 'stats' },
       h('div', { class: 'stat' }, h('div', { class: 'v' }, fmtNum(s.hoursExpected) || 0), h('div', { class: 'l' }, 'Hours saved per year (expected)')),
@@ -1103,6 +1115,10 @@ async function init() {
   initStartup({
     h, bound, change, render, go, openModal, badge, fmtDate, fmtMoney, fmtNum, truncate, toast, todayISO, state, newProject,
     afterNewProject: nudgeToSave
+  });
+  initInitiation({
+    h, bound, change, render, go, openModal, badge, fmtDate, fmtMoney, fmtNum, truncate, toast, todayISO, state,
+    collectionCard, gantt, downloadText
   });
   initInstallPrompt();
   initDictationShortcut(msg => toast(msg, 4500));

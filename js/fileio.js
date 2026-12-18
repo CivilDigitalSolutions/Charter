@@ -53,8 +53,8 @@ export async function hasPermission(handle, ask = false) {
   return false;
 }
 
-export function downloadText(filename, text) {
-  const blob = new Blob([text], { type: 'application/json' });
+export function downloadText(filename, text, type = 'application/json') {
+  const blob = new Blob([text], { type });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

@@ -304,3 +304,20 @@ table.kv th { width: 30%; text-transform: none; letter-spacing: 0; font-size: .8
 .brief h4 { margin: .75rem 0 .25rem; font-size: .9rem; }
 .brief section { margin-bottom: 1.25rem; }
 @media print { .steps, .su-actions { display: none !important; } }
+
+/* Confidence flags, suggestions, lifecycle stage (1.9.0) */
+.conf-field { border-bottom: 1px solid var(--line); padding-bottom: .9rem; }
+.conf-field:last-child { border-bottom: none; padding-bottom: 0; }
+.conf-row { display: grid; grid-template-columns: 170px 1fr; gap: .6rem; margin-top: .45rem; }
+.conf-row label { font-size: .78rem; }
+.card.suggest { border-color: #c9d8f5; background: #f5f8ff; }
+.suggest-list { list-style: none; margin: 0; padding: 0; }
+.suggest-list li { display: flex; justify-content: space-between; gap: .75rem; align-items: flex-start; padding: .5rem 0; border-bottom: 1px solid #dde6f7; }
+.suggest-list li:last-child { border-bottom: none; }
+.suggest-list .hint { margin-top: .15rem; }
+.lc-row { display: flex; gap: .3rem; align-items: center; flex-wrap: wrap; }
+.stage-chip { display: inline-block; font-size: .7rem; font-weight: 700; letter-spacing: .04em; padding: 0 .4rem; border: 1px solid var(--navy-2); color: var(--navy); border-radius: 4px; }
+.small { font-size: .78rem; }
+@media (max-width: 860px) { .conf-row { grid-template-columns: 1fr; } .suggest-list li { flex-direction: column; } }
+@media print { .suggest { display: none !important; } }
+.suggest-gaps { margin-top: .5rem; } .suggest-gaps summary { cursor: pointer; color: var(--muted); font-size: .88rem; }

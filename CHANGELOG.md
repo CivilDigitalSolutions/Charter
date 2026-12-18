@@ -2,6 +2,19 @@
 
 The version shown in the bottom-left corner of Charter matches an entry here.
 
+## 1.9.0 (18 Dec 2026)
+- **Confidence flags** on the outline business case: mark each part Guess, Estimate or Verified, with an assumption note. Anything that is a Guess or still blank becomes a **suggested task** with one-click **Add to Initiation Stage Plan**. Lessons from past projects and project board conditions are suggested too.
+- **Initiating a Project (IP)** workspace, unlocked once the SU gate approves initiation:
+  - **Initiation tasks:** the initiation stage plan carries over as a fact-finding tracker (source, owner, target, status, findings). **Apply findings to PID** writes what a task found into the business case, plan, approaches or risk register, and can mark that part Verified.
+  - **Full business case**, grown from the outline: one-off and running costs, cost basis, measurable benefits, timescale and risks, each with its confidence.
+  - **Management approaches:** risk (appetite, review cadence, risk register, with the outline's risks added in one click), quality (expectations, sign-off, acceptance criteria), change control, and communication (reporting frequency, channels, stakeholders).
+  - **Project plan** (stages, milestones, dependencies) and **tolerances**.
+  - A compiled **PID**: printable, or exported as Markdown or JSON.
+  - **PID readiness** and **Gate 2**: Authorize Delivery, Request PID Revisions or Cancel / Shelve. Authorising moves the project into delivery.
+- New statuses: Initiating, Awaiting Gate 2 (PID Approval), Revisions Requested (PID), Authorized (Delivery).
+- The dashboard shows each project's lifecycle stage (SU, IP or Delivery), its readiness, and initiation tasks still open.
+- The IP workspace edits the project's existing business case, benefits, risks, stakeholders, stages, milestones and tolerances, so nothing is typed twice. Projects from 1.8.0 carry on where they were.
+
 ## 1.8.0 (18 Dec 2026)
 - **Starting up a Project (SU)**, the PRINCE2 route from idea to the project board's go-ahead:
   - **+ New** now captures a **project mandate**: title, problem statement, originator, date received and strategic alignment. Nothing more until you need it.
