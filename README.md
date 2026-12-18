@@ -46,6 +46,7 @@ and no audio leaves your PC. Otherwise the browser's speech service sends audio 
 (Chrome). The app asks once before that happens. An alternative that works in any text box is **Windows voice typing: press Win + H**.
 
 ## PRINCE2 features
+- **Starting up a project (SU):** every new project starts as a **mandate** (the raw idea). Promote it to **Starting Up** to draft the start-up products step by step (team and roles, lessons from past projects, outline business case, project approach, initiation stage plan), see them compiled into a printable **project brief**, then submit them for a **gate decision**. The project board's decision (approve to initiate, request revisions, or reject / shelve) is recorded with date, approver and conditions. Statuses: Mandate → Starting Up → Awaiting Gate Decision → Approved (Initiation) / Revisions Requested / Shelved. The rules are in `js/lifecycle.js` and the screens in `js/startup.js`, so later stages (such as Initiating a Project and the PID) can be added to the same lifecycle.
 - **Business case** (continued business justification): reasons, options, costs, investment appraisal, and a **benefits** register with expected and realised time and cost savings.
 - **Tolerances** (manage by exception): time, cost, scope, quality, risk and benefits.
 - **Organisation:** stakeholders with PRINCE2 roles (Executive, Senior User, Senior Supplier, Project Manager, Project Assurance and so on).

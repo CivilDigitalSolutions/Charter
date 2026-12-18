@@ -11,6 +11,8 @@ import {
   newWorkspace, newProject, normaliseWorkspace, daysOpen, formatDuration, daysUntil, isOpen,
   savingsTotals, riskScore, riskBand, upcomingItems, todayISO, uid
 } from './model.js';
+import { PHASES, PRE_PROJECT, DRAFTING, phaseOf } from './lifecycle.js';
+import { initStartup, captureMandate, startupTab, renderBriefPage, lifecycleBadge, lifecycleCell } from './startup.js';
 
 // ---------------------------------------------------------------------------
 // State
@@ -353,8 +355,8 @@ function renderStatus() {
 
 function go(hash) { if (location.hash !== hash) location.hash = hash; else render(); }
 function route() {
-  const [, kind, id, tab] = (location.hash || '#/').split('/');
-  return { kind: kind || 'dashboard', id, tab: tab || 'overview' };
+  const [, kind, id, tab, sub] = (location.hash || '#/').split('/');
+  return { kind: kind || 'dashboard', id, tab: tab || '', sub };
 }
 const findProject = id => state.ws.projects.find(p => p.id === id);
 
@@ -369,8 +371,9 @@ function render() {
   renderSidebar();
   const r = route();
   document.querySelectorAll('[data-nav]').forEach(b => b.classList.toggle('active', r.kind === 'dashboard'));
-  if (r.kind === 'project' && findProject(r.id)) renderProject(findProject(r.id), r.tab);
+  if (r.kind === 'project' && findProject(r.id)) renderProject(findProject(r.id), r.tab, r.sub);
   else if (r.kind === 'report' && findProject(r.id)) renderReport(findProject(r.id));
+  else if (r.kind === 'brief' && findProject(r.id)) renderBriefPage(main, findProject(r.id));
   else renderDashboard();
 }
 
@@ -392,7 +395,7 @@ function renderSidebar() {
   list.replaceChildren(...items.map(p => h('li', {},
     h('button', { type: 'button', class: r.id === p.id ? 'active' : '', onclick: () => go(`#/project/${p.id}`) },
       h('span', { class: 'pl-name' }, p.name || 'Untitled'),
-      h('span', { class: 'pl-meta' }, `${p.status} · ${p.priority} · ${daysOpen(p) ?? '—'} days`)))));
+      h('span', { class: 'pl-meta' }, `${PRE_PROJECT.includes(phaseOf(p)) ? phaseOf(p) : p.status} · ${p.priority} · ${daysOpen(p) ?? '—'} days`)))));
   if (!items.length) list.append(h('li', { class: 'empty' }, state.ws.projects.length ? 'No matches' : 'No projects yet'));
 }
 
@@ -414,6 +417,9 @@ function renderDashboard() {
     const s = savingsTotals(p);
     t.he += s.hoursExpected; t.hr += s.hoursRealised; t.ce += s.costExpected; t.cr += s.costRealised; return t;
   }, { he: 0, hr: 0, ce: 0, cr: 0 });
+  const mandates = projects.filter(p => phaseOf(p) === PHASES.MANDATE).length;
+  const drafting = projects.filter(p => DRAFTING.includes(phaseOf(p))).length;
+  const awaiting = projects.filter(p => phaseOf(p) === PHASES.AWAITING).length;
   const avgOpen = open.length ? Math.round(open.reduce((s, p) => s + (daysOpen(p) || 0), 0) / open.length) : 0;
 
   const stat = (v, l, cls) => h('div', { class: 'stat' }, h('div', { class: `v ${cls || ''}` }, v), h('div', { class: 'l' }, l));
@@ -423,11 +429,14 @@ function renderDashboard() {
       h('div', {}, h('h1', {}, 'Dashboard'), h('div', { class: 'sub' }, state.fileName ? `File: ${state.fileName}` : 'No file linked yet')),
       h('div', { class: 'no-print' },
         h('button', { type: 'button', onclick: importProjects }, 'Import projects…'), ' ',
-        h('button', { type: 'button', class: 'primary', onclick: addProject }, '+ New project'))),
+        h('button', { type: 'button', class: 'primary', onclick: addProject }, '+ New mandate'))),
     projects.length ? '' : welcome(),
     h('div', { class: 'stats' },
       stat(open.length, 'Open projects'),
       stat(projects.length - open.length, 'Closed / cancelled'),
+      stat(mandates, 'Mandates (ideas not yet started up)'),
+      stat(drafting, 'In start-up (SU)'),
+      stat(awaiting, 'Awaiting gate decision'),
       stat(overdue, 'Overdue items', overdue ? 'overdue' : ''),
       stat(soon.length - overdue, 'Due in next 30 days'),
       stat(avgOpen, 'Average days open (open projects)'),
@@ -436,13 +445,14 @@ function renderDashboard() {
     h('div', { class: 'card' },
       h('div', { class: 'card-head' }, h('h2', {}, 'Projects')),
       projects.length ? h('div', { class: 'table-wrap' }, h('table', {},
-        h('thead', {}, h('tr', {}, ['Project', 'Status', 'RAG', 'Priority', 'Lead', 'Stage / process', 'Days open', 'Deadline', 'Latest update'].map(t => h('th', {}, t)))),
+        h('thead', {}, h('tr', {}, ['Project', 'Status', 'Start-up (PRINCE2)', 'RAG', 'Priority', 'Lead', 'Stage / process', 'Days open', 'Deadline', 'Latest update'].map(t => h('th', {}, t)))),
         h('tbody', {}, sortedProjects().map(p => {
           const last = latest(p.updates, 'date');
           const dl = daysUntil(p.dates.deadline);
           return h('tr', { class: 'clickable', onclick: () => go(`#/project/${p.id}`) },
             h('td', {}, h('strong', {}, p.name), p.reference ? h('div', { class: 'muted' }, p.reference) : ''),
             h('td', {}, badge(p.status, statusClass(p.status))),
+            h('td', {}, lifecycleCell(p)),
             h('td', {}, badge(p.rag, ragClass(p.rag))),
             h('td', {}, badge(p.priority, prioClass(p.priority))),
             h('td', {}, p.lead),
@@ -468,19 +478,17 @@ function welcome() {
     h('p', {}, 'This planner runs entirely in your browser. It never sends your data anywhere. Your projects are kept in one project file that you choose, for example in your OneDrive folder or a SharePoint library synced to File Explorer.'),
     h('ol', {},
       h('li', {}, h('strong', {}, 'New file'), ' creates your project file. Pick a folder in OneDrive (or a synced SharePoint folder).'),
-      h('li', {}, h('strong', {}, '+ New project'), ' adds a project. Everything you add is saved to that file' + (supportsDirectSave ? ' automatically.' : ' when you click Download file.')),
+      h('li', {}, h('strong', {}, '+ New'), ' captures a project mandate (the raw idea). Promote it to Starting Up to draft the PRINCE2 start-up products and take it to the project board. Everything you add is saved to that file' + (supportsDirectSave ? ' automatically.' : ' when you click Download file.')),
       h('li', {}, 'On another computer, open this page and click ', h('strong', {}, 'Open file'), ' to carry on from the same file.')),
     supportsDirectSave ? '' : h('p', { class: 'hint' }, 'Your browser cannot save straight back to a file. Use Microsoft Edge or Google Chrome for automatic saving. In this browser, Save downloads a copy for you to move into OneDrive.'));
 }
 
 const latest = (arr, key) => arr.slice().sort((a, b) => (b[key] || '').localeCompare(a[key] || ''))[0];
 
-function addProject() {
-  const name = prompt('Project name:');
-  if (!name || !name.trim()) return;
-  const p = newProject(name.trim());
-  change(p, () => state.ws.projects.push(p));
-  go(`#/project/${p.id}`);
+// New projects start as a PRINCE2 mandate (see startup.js).
+function addProject() { captureMandate(); }
+
+function nudgeToSave() {
   if (!state.fileName && supportsDirectSave) {
     showBanner('This project is only in this browser so far. Save it to a project file in your OneDrive so you can open it elsewhere.', [['Save as…', saveAs, 'primary']]);
   }
@@ -492,6 +500,7 @@ function addProject() {
 
 const TABS = [
   ['overview', 'Overview'],
+  ['startup', 'Start-up (SU)'],
   ['business', 'Business case', p => p.benefits.length],
   ['plans', 'Plans & timeline', p => p.stages.length + p.deadlines.length],
   ['updates', 'Progress', p => p.updates.length],
@@ -505,7 +514,9 @@ const TABS = [
   ['notes', 'Notes', p => p.notes.length]
 ];
 
-function renderProject(p, tab) {
+function renderProject(p, tab, sub) {
+  // Projects still in start-up open on the SU workspace; the rest on the overview.
+  if (!tab) tab = PRE_PROJECT.includes(phaseOf(p)) ? 'startup' : 'overview';
   const header = h('div', { id: 'projHeader' });
   fillHeader(header, p);
   const tabs = h('div', { class: 'tabs', role: 'tablist' }, TABS.map(([key, label, count]) => {
@@ -516,6 +527,7 @@ function renderProject(p, tab) {
   const body = h('div', {});
   const views = {
     overview: () => overviewTab(p),
+    startup: () => startupTab(p, sub),
     business: () => businessTab(p),
     plans: () => plansTab(p),
     stakeholders: () => collectionCard(p, 'stakeholders')
@@ -531,7 +543,7 @@ function fillHeader(el, p) {
       h('h1', {}, p.name || 'Untitled'),
       h('div', { class: 'sub' },
         p.reference ? h('span', {}, p.reference) : '',
-        badge(p.status, statusClass(p.status)), badge(`RAG: ${p.rag}`, ragClass(p.rag)), badge(`${p.priority} priority`, prioClass(p.priority)),
+        badge(p.status, statusClass(p.status)), lifecycleBadge(p), badge(`RAG: ${p.rag}`, ragClass(p.rag)), badge(`${p.priority} priority`, prioClass(p.priority)),
         h('span', {}, `Open ${formatDuration(daysOpen(p))}`),
         p.dates.deadline && isOpen(p) ? h('span', { class: dl < 0 ? 'overdue' : '' }, dl < 0 ? `Deadline passed ${-dl} days ago` : `${dl} days to deadline`) : '')),
     h('div', { class: 'no-print' },
@@ -1088,6 +1100,10 @@ function renderVersion(updateReady = false) {
 
 async function init() {
   renderVersion();
+  initStartup({
+    h, bound, change, render, go, openModal, badge, fmtDate, fmtMoney, fmtNum, truncate, toast, todayISO, state, newProject,
+    afterNewProject: nudgeToSave
+  });
   initInstallPrompt();
   initDictationShortcut(msg => toast(msg, 4500));
   $('#btnNewFile').addEventListener('click', newFile);

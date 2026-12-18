@@ -4,7 +4,7 @@ importScripts('js/version.js');
 const VERSION = 'charter-' + self.CHARTER_VERSION;
 const FILES = [
   './', 'index.html', 'css/app.css', 'js/version.js', 'js/app.js', 'js/db.js', 'js/fileio.js',
-  'js/model.js', 'js/dictation.js', 'js/install.js', 'js/office-preview.js',
+  'js/model.js', 'js/lifecycle.js', 'js/startup.js', 'js/dictation.js', 'js/install.js', 'js/office-preview.js',
   'vendor/jszip.min.js', 'vendor/docx-preview.min.js', 'vendor/xlsx.core.min.js', 'manifest.webmanifest', 'icon.svg',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'
 ];

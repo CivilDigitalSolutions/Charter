@@ -1,6 +1,8 @@
 // The data model: what a project holds, the PRINCE2 registers, and the
 // calculations (days open, savings totals, risk scores).
 
+import { newLifecycle, normaliseLifecycle } from './lifecycle.js';
+
 export const FILE_FORMAT = 'project-planner';
 export const FILE_VERSION = 1;
 
@@ -63,6 +65,7 @@ export function newProject(name = 'New project') {
     lessons: [],
     quality: [],
     documents: [],
+    lifecycle: newLifecycle(),   // PRINCE2 pre-project lifecycle (see lifecycle.js)
     created: new Date().toISOString(),
     modified: new Date().toISOString()
   };
@@ -82,6 +85,7 @@ export function normaliseWorkspace(ws) {
       dates: { ...d.dates, ...(p.dates || {}) },
       businessCase: { ...d.businessCase, ...(p.businessCase || {}) },
       tolerances: { ...d.tolerances, ...(p.tolerances || {}) },
+      lifecycle: normaliseLifecycle(p.lifecycle),
       ...Object.fromEntries(Object.keys(COLLECTIONS).map(k => [k, Array.isArray(p[k]) ? p[k] : []]))
     };
   });
